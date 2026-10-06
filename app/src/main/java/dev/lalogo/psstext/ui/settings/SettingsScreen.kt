@@ -73,6 +73,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
     SubScreen(title = stringResource(R.string.settings_title), onBack = onBack, snackbar = snackbar) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            DefaultModelCard(state) { dialog = it }
             TranscriptionSection(state) { dialog = it }
             GeneralSection(state, onAction) { dialog = it }
             WhatsAppSection(state, onAction)
@@ -116,12 +117,31 @@ private fun SwitchRow(title: String, value: String?, tag: String, checked: Boole
     )
 }
 
+/** The model that transcribes every note: the most important setting, so it is first and stands out. */
+@Composable
+private fun DefaultModelCard(state: SettingsUiState, open: (SettingsDialog) -> Unit) {
+    val s = state.settings
+    val model = state.models.firstOrNull { it.id == s.defaultModelId }?.name ?: s.defaultModelId
+    androidx.compose.material3.ElevatedCard(
+        onClick = { open(SettingsDialog.MODEL) },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("settings_default_model"),
+        colors = androidx.compose.material3.CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_memory), null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Column(Modifier.padding(start = 16.dp).weight(1f)) {
+                Text(stringResource(R.string.settings_default_model), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(model, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.settings_default_model), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+    }
+}
+
 @Composable
 private fun TranscriptionSection(state: SettingsUiState, open: (SettingsDialog) -> Unit) {
     val s = state.settings
     Header(stringResource(R.string.settings_section_transcription))
-    val model = state.models.firstOrNull { it.id == s.defaultModelId }?.name ?: s.defaultModelId
-    SettingRow(stringResource(R.string.settings_default_model), model, "settings_default_model") { open(SettingsDialog.MODEL) }
     SettingRow(stringResource(R.string.settings_language), languageLabel(s.globalLanguage), "settings_language") { open(SettingsDialog.LANGUAGE) }
     SettingRow(stringResource(R.string.settings_translate_target), targetLabel(s.translateTarget), "settings_translate_target") { open(SettingsDialog.TARGET) }
     SettingRow(stringResource(R.string.settings_battery), stringResource(s.batteryMode.label()), "settings_battery") { open(SettingsDialog.BATTERY) }

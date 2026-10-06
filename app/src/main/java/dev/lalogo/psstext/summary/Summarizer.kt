@@ -23,7 +23,7 @@ class Summarizer(private val context: Context) {
 
     suspend fun summarize(text: String, language: String?): String? {
         val options = language?.let(::options) ?: return null
-        val client = Summarization.getClient(options)
+        val client = runCatching { Summarization.getClient(options) }.getOrNull() ?: return null
         return try {
             runCatching {
                 if (client.checkFeatureStatus().await() != FeatureStatus.AVAILABLE) return null

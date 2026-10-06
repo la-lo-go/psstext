@@ -13,7 +13,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** On-device translation with ML Kit (docs/ENGINE-FAILURES.md T1-T4). */
 class Translator {
-    private val models = RemoteModelManager.getInstance()
+    // Lazy: a missing ML Kit component must not stop the app at start (it fails only the translation).
+    private val models by lazy { RemoteModelManager.getInstance() }
 
     fun supported(language: String?): Boolean = language != null && TranslateLanguage.fromLanguageTag(language) != null
 
@@ -40,7 +41,7 @@ class Translator {
             .setSourceLanguage(TranslateLanguage.fromLanguageTag(from)!!)
             .setTargetLanguage(TranslateLanguage.fromLanguageTag(to)!!)
             .build()
-        val client = Translation.getClient(options)
+        val client = runCatching { Translation.getClient(options) }.getOrNull() ?: return null
         return try {
             // The models are on the device (isReady), so this call needs no network. ML Kit loads them here before translate.
             // ML Kit can wait for the network with no end on some devices. A transcript with no translation is better than a stuck job.
@@ -57,7 +58,7 @@ class Translator {
     /** ML Kit language identification on text, for engines that give no language. */
     suspend fun identify(text: String): String? {
         if (text.isBlank()) return null
-        val client = LanguageIdentification.getClient()
+        val client = runCatching { LanguageIdentification.getClient() }.getOrNull() ?: return null
         return try {
             runCatching { withTimeoutOrNull(LOAD_TIMEOUT_MS) { client.identifyLanguage(text).await() } }.getOrNull()?.takeIf { it != "und" }?.substringBefore('-')
         } finally {

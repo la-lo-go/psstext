@@ -25,6 +25,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -245,15 +247,16 @@ private fun QueuedRow(model: CatalogModel, wifiOnly: Boolean, onAction: (ModelsA
 @Composable
 private fun InstalledRow(card: ModelCard, onAction: (ModelsAction) -> Unit) {
     val id = card.model.id
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!card.isDefault) {
             Button(onClick = { onAction(ModelsAction.SetDefault(id)) }, modifier = Modifier.testTag("default_$id")) {
                 Text(stringResource(R.string.models_set_default))
             }
         }
+        Spacer(Modifier.weight(1f))
         if (!card.model.bundled) {
-            OutlinedButton(onClick = { onAction(ModelsAction.AskDelete(id)) }, modifier = Modifier.testTag("delete_$id")) {
-                Text(stringResource(R.string.models_delete))
+            IconButton(onClick = { onAction(ModelsAction.AskDelete(id)) }, modifier = Modifier.testTag("delete_$id")) {
+                Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.models_delete), tint = MaterialTheme.colorScheme.error)
             }
         }
     }
