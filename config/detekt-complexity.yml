@@ -1,0 +1,23 @@
+complexity:
+  active: true
+  CyclomaticComplexMethod:
+    active: true
+    threshold: 15
+    ignoreAnnotated: ['androidx.compose.runtime.Composable']
+  CognitiveComplexMethod:
+    active: true
+    threshold: 15
+    ignoreAnnotated: ['androidx.compose.runtime.Composable']
+
+style:
+  active: false
+performance:
+  active: false
+potential-bugs:
+  active: false
+naming:
+  active: false
+comments:
+  active: false
+exceptions:
+  active: false
