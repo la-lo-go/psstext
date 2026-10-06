@@ -53,6 +53,8 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextButton
@@ -547,10 +549,11 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
                 NoteHeader(item, state.chat?.isGroup == true)
                 if (note.attribution == Attribution.UNCONFIRMED) ConfirmBanner(note.id, state.chat?.title ?: stringResource(R.string.no_chat), host)
                 StatusAction(note, state, host)
-                // The text box reserves the room of the menu button: both sit on the same row.
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NoteText(item, words, host.player, host.find)
+                // The menu button floats in the top-right corner. The first line of the text stops before it and the
+                // other lines use the full width, under the button.
+                Box {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        NoteText(item, words, host.player, host.find, MENU_GAP)
                         if (note.id in state.summarizing) Summarizing(note.id)
                         t?.summary?.let { Summary(note.id, it, host.find) }
                         if (note.usedFallbackModel && t != null) {
@@ -562,10 +565,12 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
                             }
                         }
                     }
-                    if (host.selecting) {
-                        Checkbox(checked = note.id in host.selected, onCheckedChange = null, modifier = Modifier.testTag("select_note_${note.id}"))
-                    } else {
-                        NoteMenu(item, host, canSummarize)
+                    Box(Modifier.align(Alignment.TopEnd).offset(y = (-4).dp)) {
+                        if (host.selecting) {
+                            Checkbox(checked = note.id in host.selected, onCheckedChange = null, modifier = Modifier.testTag("select_note_${note.id}"))
+                        } else {
+                            NoteMenu(item, host, canSummarize)
+                        }
                     }
                 }
                 PlayerBar(note, host.player) { TimeChip(note) }
@@ -707,13 +712,13 @@ private fun found(text: String, find: ParsedQuery?): AnnotatedString {
  * A search unfolds the texts, so a hit is never in the hidden part.
  */
 @Composable
-private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer, find: ParsedQuery?) {
+private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer, find: ParsedQuery?, gap: Dp) {
     val t = item.transcript ?: return
     val note = item.note
     val id = note.id
     val bodyLarge = MaterialTheme.typography.bodyLarge
     val searching = find != null
-    val original = @Composable {
+    val original = @Composable { firstGap: Dp ->
         val starts = remember(words) { words?.let(::wordStarts) }
         // Changes once for each word, not at each tick of the player.
         val focus by remember(words, player, id) { derivedStateOf { words?.let { starts?.getOrNull(currentWord(it, player.positionOf(id))) } ?: -1 } }
@@ -721,20 +726,20 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer
             val tag = Modifier.testTag("note_text_$id")
             if (words != null) {
                 val position by rememberPosition(player, id)
-                WordText(words, position, { player.seekTo(note, it, play = true) }, tag, find, onLayout)
+                WordText(words, position, { player.seekTo(note, it, play = true) }, tag, find, firstGap, onLayout)
             } else {
-                Text(found(t.text, find), tag, style = bodyLarge, onTextLayout = onLayout)
+                GapText(found(t.text, find), firstGap, tag, bodyLarge, onLayout)
             }
         }
     }
     val translation = t.translation
     if (translation == null) {
-        original()
+        original(gap)
         return
     }
     var open by rememberSaveable(id) { mutableStateOf(false) }
     Collapsible("translation_expand_$id", force = searching) { onLayout ->
-        Text(found(translation, find), Modifier.testTag("note_translation_$id"), style = bodyLarge, onTextLayout = onLayout)
+        GapText(found(translation, find), gap, Modifier.testTag("note_translation_$id"), bodyLarge, onLayout)
     }
     TextButton(onClick = { open = !open }, modifier = Modifier.testTag("note_original_$id")) {
         Icon(painterResource(R.drawable.ic_translate), null, Modifier.size(18.dp))
@@ -748,7 +753,7 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer
             },
         )
     }
-    AnimatedVisibility(open) { original() }
+    AnimatedVisibility(open) { original(0.dp) }
 }
 
 /**
@@ -817,6 +822,9 @@ private suspend fun ScrollState.follow(layout: TextLayoutResult, line: Int) {
 }
 
 private const val COLLAPSED_LINES = 6
+
+/** Width that the first line of the text leaves free for the menu button (32 dp and a gap). */
+private val MENU_GAP = 48.dp
 
 @Composable
 private fun Summarizing(noteId: Long) {

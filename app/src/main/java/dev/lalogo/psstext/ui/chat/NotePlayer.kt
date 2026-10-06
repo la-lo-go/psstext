@@ -21,6 +21,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -212,6 +220,7 @@ fun WordText(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     find: ParsedQuery? = null,
+    firstLineGap: Dp = 0.dp,
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val style = highlightStyle()
@@ -230,8 +239,9 @@ fun WordText(
         }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val gapped = rememberFirstLineGap(text, firstLineGap, MaterialTheme.typography.bodyLarge)
     Text(
-        text,
+        gapped.text,
         modifier.pointerInput(words) {
             detectTapGestures { point ->
                 val offset = layout?.getOffsetForPosition(point) ?: return@detectTapGestures
@@ -240,8 +250,43 @@ fun WordText(
             }
         },
         style = MaterialTheme.typography.bodyLarge,
-        onTextLayout = { layout = it; onTextLayout(it) },
+        onTextLayout = { layout = it; gapped.onLayout(it); onTextLayout(it) },
     )
+}
+
+/** The text to draw and the layout callback that tells how wide the text box is. */
+class GappedText(val text: AnnotatedString, val onLayout: (TextLayoutResult) -> Unit)
+
+/**
+ * Lets the text flow around a button in its top-right corner: the first line stops [gap] before the end, and the next
+ * lines use the full width, under the button. The break is a space that becomes a newline: the text keeps its length, so
+ * the offsets of words, spans and hits stay valid. The width is read from the first layout, then the text is shaped.
+ */
+@Composable
+fun rememberFirstLineGap(text: AnnotatedString, gap: Dp, style: TextStyle): GappedText {
+    val measurer = rememberTextMeasurer()
+    val gapPx = with(LocalDensity.current) { gap.roundToPx() }
+    var width by remember { mutableIntStateOf(0) }
+    val shaped = remember(text, width, gapPx, style) { if (gapPx == 0 || width <= gapPx) text else text.breakFirstLine(measurer, style, width - gapPx) }
+    return remember(shaped) { GappedText(shaped) { width = it.layoutInput.constraints.maxWidth } }
+}
+
+private fun AnnotatedString.breakFirstLine(measurer: TextMeasurer, style: TextStyle, maxWidth: Int): AnnotatedString {
+    val first = measurer.measure(this, style, constraints = Constraints(maxWidth = maxWidth))
+    val end = first.getLineEnd(0)
+    if (first.lineCount < 2 || end < 1 || text[end - 1] != ' ') return this
+    return buildAnnotatedString {
+        append(subSequence(0, end - 1))
+        append('\n')
+        append(subSequence(end, length))
+    }
+}
+
+/** A text with the first-line gap. */
+@Composable
+fun GapText(text: AnnotatedString, gap: Dp, modifier: Modifier, style: TextStyle, onTextLayout: (TextLayoutResult) -> Unit) {
+    val gapped = rememberFirstLineGap(text, gap, style)
+    Text(gapped.text, modifier, style = style, onTextLayout = { gapped.onLayout(it); onTextLayout(it) })
 }
 
 private const val MS_PER_S = 1000f
