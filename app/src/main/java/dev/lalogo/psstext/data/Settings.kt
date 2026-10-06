@@ -94,7 +94,7 @@ class SettingsRepository(private val context: Context) {
         playbackSpeed = p[Keys.playbackSpeed] ?: 1f,
         autoDeleteDays = p[Keys.autoDeleteDays] ?: 0,
         appearance = readAppearance(p),
-        grants = Sources.all.mapNotNull { s -> p[Keys.grantUri(s.id)]?.let { s.id to SourceGrant(it, p[Keys.grantSince(s.id)] ?: 0L) } }.toMap(),
+        grants = Sources.scanned.mapNotNull { s -> p[Keys.grantUri(s.id)]?.let { s.id to SourceGrant(it, p[Keys.grantSince(s.id)] ?: 0L) } }.toMap(),
     )
 
     private fun readAppearance(p: Preferences) = Appearance(

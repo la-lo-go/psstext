@@ -76,3 +76,26 @@ Apps other than WhatsApp share their own audio: call recorders (Cube ACR gives `
 | I66 | The recorder does not give the file date (a `FileProvider` has no `last_modified` column). | The note time is the share time plus the index of the file, as before. |
 | I67 | Two recorders give two files with the same name and size. | Known limit: the second is a known note (I12). |
 
+## Call recordings
+
+The user picks the folder of a call recorder (Cube ACR, the phone call recorder). The folder is a source called `calls`, like the WhatsApp folder, with its own SAF grant. A call recording has no notification: the file name gives the contact.
+
+| ID | Failure | Required behavior |
+|---|---|---|
+| C1 | The folder has many old recordings. | Same as the WhatsApp grant: only files that changed after the grant time are read (`SourceGrant.since`). |
+| C2 | The recorder is still writing the file (the call is on). | The scan skips a file that changed in the last 3 s and asks for a new scan in 5 s (I7). A file that fails to decode while the recorder finishes it ends as `corrupt`. The user taps "Try again". |
+| C3 | The folder has files that are not audio (`.nomedia`, text, images). | Only these extensions are read: `amr`, `awb`, `m4a`, `mp3`, `aac`, `wav`, `flac`, `ogg`, `oga`, `opus`, `3gp`, `3ga`, `mka`. The test ignores the case. |
+| C4 | The recorder makes subfolders (one for each month or contact). | The scan reads the folder and two levels of subfolders. It keeps the 500 newest files of a scan. |
+| C5 | The same file is found again. | The SAF document ID is the key of the note. The insert ignores a known key (I12 also covers a file that the user shared before). |
+| C6 | The contact in the file name. | Replace `_` with a space. Drop the words that are a date or a time (`240101`, `20240101`, `20240101123456`, `2024-01-01`, `12-34-56`, `AM`, `PM`, `(1)`). Drop the words of the recorder at the start (`Call recording`, `Call with`, `Llamada grabada`, `Grabación de llamada`, `REC`). The rest is the contact: a name or a phone number. A phone number with 8 digits can look like a date: known limit. Nothing left: the chat "Calls". |
+| C7 | The same contact with a different spelling (`María`, `Maria`). | The chat key is `calls:` plus the normalized name (no accents, lower case): one chat. The user merges other pairs (`docs/ATTRIBUTION-FAILURES.md` A12). |
+| C8 | The user shared the same recording by share-in before. | I13: the shared note takes the folder document. No second note. |
+| C9 | The grant is lost or the folder is deleted. | Same as I1 and I2: the grant is removed and the periodic scan stops. |
+| C10 | No notification starts a scan. | The scan runs each time the app comes to the front and, while the grant exists, every 15 min (the WorkManager minimum). The app registers the periodic work again at each start (C16). |
+| C11 | The recorder writes to `Android/data`. Android 11 and later do not give this folder through the picker. | The picker refuses the folder, or the grant fails. The user sees the message "Psstext cannot keep access to this folder." in the settings screen. |
+| C12 | The chat has automatic mode off. | The note is `SKIPPED` with the detail `auto_off`, as for WhatsApp. |
+| C13 | The recording is a call of two people. | The note has no sender. Speaker separation (`docs/DIARIZATION.md`) gives the two voices. |
+| C14 | A long call (more than 30 min). | The decoder limit `too_long` stays. |
+| C15 | Recordings of both sides of the user's calls. | The "sent note" rule (I40) does not apply: every recording is transcribed. |
+| C16 | The system loses the periodic work (update, data cleared). | The app calls `setPeriodic` at each start when a calls grant exists. |
+

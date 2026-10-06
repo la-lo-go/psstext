@@ -217,4 +217,7 @@
     </plurals>
     <string name="auto_delete_rule">Los favoritos se quedan. Una nota está 30 días en la papelera y después se borra para siempre.</string>
     <string name="auto_delete_confirm">Activar</string>
+    <string name="settings_section_calls">Grabaciones de llamadas</string>
+    <string name="settings_folder_calls">Carpeta de grabaciones de llamadas</string>
+    <string name="calls_chat">Llamadas</string>
 </resources>

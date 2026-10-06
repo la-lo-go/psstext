@@ -5,6 +5,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import dev.lalogo.psstext.data.SettingsRepository
+import dev.lalogo.psstext.data.Sources
 import dev.lalogo.psstext.di.appModule
 import dev.lalogo.psstext.engine.EngineHost
 import dev.lalogo.psstext.ingest.ScanScheduler
@@ -42,6 +43,8 @@ class PsstextApp : Application() {
                 Retention.runNow(this@PsstextApp)
             }
         }
+        // docs/INGEST-FAILURES.md C10, C16: the periodic scan of call recordings exists while a calls folder is granted.
+        scope.launch { ScanScheduler.setPeriodic(this@PsstextApp, Sources.CALLS_ID in get<SettingsRepository>().current().grants) }
         // docs/PLAN.md 6.2 step 6: a scan each time the app comes to the front finds notes of missed notifications.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) = ScanScheduler.enqueue(this@PsstextApp)

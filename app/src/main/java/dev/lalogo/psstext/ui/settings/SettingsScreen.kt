@@ -86,6 +86,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
             AppearanceSection(state.settings.appearance, onAction)
             GeneralSection(state, onAction)
             WhatsAppSection(state, onAction)
+            CallsSection(state, onAction)
             DataSection(state, onAction) { dialog = it }
             SegmentedGroup(
                 stringResource(R.string.settings_section_about),
@@ -165,17 +166,10 @@ private fun NotifyTextRow(segment: Segment, mode: NotifyText, locked: Boolean, o
 @Composable
 private fun WhatsAppSection(state: SettingsUiState, onAction: (SettingsAction) -> Unit) {
     val context = LocalContext.current
-    var picking by rememberSaveable { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        val source = picking?.let(Sources::byId)
-        if (uri != null && source != null) onAction(SettingsAction.FolderPicked(source, uri))
-        picking = null
-    }
+    val pick = rememberFolderPicker(onAction)
     val folders = state.sources.map { source ->
         @Composable { seg: Segment ->
-            FolderRow(seg, source, granted = source.id in state.settings.grants, onPick = { picking = source.id; picker.launch(source.initialUri) }) {
-                onAction(SettingsAction.RemoveFolder(source))
-            }
+            FolderRow(seg, source, granted = source.id in state.settings.grants, onPick = { pick(source) }) { onAction(SettingsAction.RemoveFolder(source)) }
         }
     }
     val listener: @Composable (Segment) -> Unit = {
@@ -190,9 +184,44 @@ private fun WhatsAppSection(state: SettingsUiState, onAction: (SettingsAction) -
     SegmentedGroup(stringResource(R.string.settings_section_whatsapp), folders + listener)
 }
 
+/** The system folder picker. The result goes to the action of the source that asked for it. */
+@Composable
+private fun rememberFolderPicker(onAction: (SettingsAction) -> Unit): (Source) -> Unit {
+    var picking by rememberSaveable { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val source = picking?.let(Sources::byId)
+        if (uri != null && source != null) onAction(SettingsAction.FolderPicked(source, uri))
+        picking = null
+    }
+    return { source ->
+        picking = source.id
+        picker.launch(source.initialUri)
+    }
+}
+
+/** The folder of a call recorder (Cube ACR or the phone call recorder). New files in it are transcribed (docs/INGEST-FAILURES.md C1 to C16). */
+@Composable
+private fun CallsSection(state: SettingsUiState, onAction: (SettingsAction) -> Unit) {
+    val pick = rememberFolderPicker(onAction)
+    SegmentedGroup(
+        stringResource(R.string.settings_section_calls),
+        listOf { seg ->
+            FolderRow(seg, Sources.CALLS, granted = Sources.CALLS_ID in state.settings.grants, onPick = { pick(Sources.CALLS) }) {
+                onAction(SettingsAction.RemoveFolder(Sources.CALLS))
+            }
+        },
+    )
+}
+
 @Composable
 private fun FolderRow(segment: Segment, source: Source, granted: Boolean, onPick: () -> Unit, onRemove: () -> Unit) {
-    val title = stringResource(if (source == Sources.BUSINESS) R.string.settings_folder_business else R.string.settings_folder_whatsapp)
+    val title = stringResource(
+        when {
+            source.isCalls -> R.string.settings_folder_calls
+            source == Sources.BUSINESS -> R.string.settings_folder_business
+            else -> R.string.settings_folder_whatsapp
+        },
+    )
     SegmentedRow(
         segment, title, stringResource(if (granted) R.string.settings_folder_granted else R.string.settings_folder_missing), "settings_folder_row_${source.id}",
         R.drawable.ic_folder_open,

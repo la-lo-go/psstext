@@ -6,14 +6,17 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.room.withTransaction
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import dev.lalogo.psstext.R
 import dev.lalogo.psstext.audio.AudioDecoder
 import dev.lalogo.psstext.data.SettingsRepository
+import dev.lalogo.psstext.data.Sources
 import dev.lalogo.psstext.data.db.AppDatabase
 import dev.lalogo.psstext.data.db.Attribution
 import dev.lalogo.psstext.data.db.Chat
 import dev.lalogo.psstext.data.db.NoteStatus
 import dev.lalogo.psstext.data.db.NotificationHint
 import dev.lalogo.psstext.data.db.VoiceNote
+import dev.lalogo.psstext.search.Normalizer
 import dev.lalogo.psstext.work.TranscribeScheduler
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -48,6 +51,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     /** Returns the time to retry when the file must wait for a late notification (I21), else null. */
     private suspend fun ingest(file: FoundFile, listenerOn: Boolean, now: Long): Long? {
+        if (file.source.isCalls) return ingestCall(file)
         val t = file.lastModified
         val duration = AudioDecoder.durationMs(applicationContext, file.uri)
         val candidates = db.hints().candidates(file.source.id, t - ATTRIBUTION_WINDOW_MS, t + ATTRIBUTION_WINDOW_MS)
@@ -66,6 +70,35 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         if (noteId != -1L && status == NoteStatus.QUEUED) TranscribeScheduler.enqueue(applicationContext, noteId, expedited = false)
         return null
+    }
+
+    /**
+     * A call recording has no notification. The file name gives the contact, and every recording is transcribed: the recorder
+     * writes both sides of a call, so there is no "sent note" rule (docs/INGEST-FAILURES.md C6, C15). No retry is needed.
+     */
+    private suspend fun ingestCall(file: FoundFile): Long? {
+        val chat = callChat(CallName.title(file.name))
+        val (status, detail) = if (chat.autoOn) NoteStatus.QUEUED to null else NoteStatus.SKIPPED to "auto_off"
+        val note = VoiceNote(
+            chatId = chat.id, sender = null, documentId = file.documentId, uri = file.uri.toString(), receivedAt = file.lastModified,
+            durationMs = AudioDecoder.durationMs(applicationContext, file.uri) ?: 0L, status = status, attribution = Attribution.CONFIRMED, detail = detail,
+        )
+        val noteId = db.notes().insert(note)
+        if (noteId != -1L && status == NoteStatus.QUEUED) TranscribeScheduler.enqueue(applicationContext, noteId, expedited = false)
+        return null
+    }
+
+    /** One chat for each contact. The key is the normalized name, so "María" and "Maria" are one chat (C7). */
+    private suspend fun callChat(name: String?): Chat {
+        val title = name ?: applicationContext.getString(R.string.calls_chat)
+        val key = "calls:" + Normalizer.normalize(title)
+        db.chats().findActive(Sources.CALLS_ID, key)?.let { return it }
+        val chat = Chat(source = Sources.CALLS_ID, key = key, title = title)
+        return try {
+            chat.copy(id = db.chats().insert(chat))
+        } catch (e: SQLiteConstraintException) {
+            db.chats().findActive(Sources.CALLS_ID, key) ?: throw e
+        }
     }
 
     /** No hint with listener access on: probably a sent note (I40). */

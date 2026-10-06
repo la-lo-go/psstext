@@ -36,13 +36,14 @@ class FolderScanner(private val context: Context, private val settings: Settings
     private suspend fun scanSource(source: Source, grant: SourceGrant, now: Long): ScanResult {
         val tree = grant.treeUri.toUri()
         val granted = context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }
-        val docs = if (granted) listTree(tree) else null
+        val docs = if (granted) (if (source.isCalls) listCalls(tree) else listTree(tree)) else null
         if (docs == null) {
             Log.w(TAG, "grant lost for ${source.id}")
             settings.setGrant(source.id, null)
             return ScanResult(emptyList(), false)
         }
-        val voice = docs.filter { VOICE_NOTE_NAME.matches(it.name) && it.size > 0 && it.lastModified >= grant.since }
+        val voice = docs.filter { (if (source.isCalls) isCallAudio(it.name) else VOICE_NOTE_NAME.matches(it.name)) && it.size > 0 && it.lastModified >= grant.since }
+            .let { if (source.isCalls) it.sortedByDescending(Doc::lastModified).take(MAX_CALL_FILES) else it }
         val (young, ready) = voice.partition { now - it.lastModified < WRITE_SETTLE_MS }
         return ScanResult(ready.map { FoundFile(source, tree, it.id, it.name, it.size, it.lastModified) }, young.isNotEmpty())
     }
@@ -64,6 +65,25 @@ class FolderScanner(private val context: Context, private val settings: Settings
         null
     }
 
+    /** A call recorder writes to a folder, often with subfolders by month or contact: read [CALL_DEPTH] levels (docs/INGEST-FAILURES.md C4). */
+    private fun listCalls(tree: Uri): List<Doc>? = try {
+        collect(tree, DocumentsContract.getTreeDocumentId(tree), CALL_DEPTH)
+    } catch (e: SecurityException) {
+        Log.w(TAG, "tree not readable", e)
+        null
+    } catch (e: IllegalArgumentException) {
+        Log.w(TAG, "tree not found", e)
+        null
+    }
+
+    private fun collect(tree: Uri, parentId: String, depth: Int): List<Doc>? {
+        val docs = children(tree, parentId) ?: return null
+        val deeper = if (depth > 0) docs.filter { it.isDir }.flatMap { collect(tree, it.id, depth - 1).orEmpty() } else emptyList()
+        return docs.filterNot { it.isDir } + deeper
+    }
+
+    private fun isCallAudio(name: String) = name.substringAfterLast('.', "").lowercase() in CALL_EXTENSIONS
+
     /** DocumentsProvider gives a null cursor when the document does not exist. */
     private fun children(tree: Uri, parentId: String): List<Doc>? =
         context.contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId), PROJECTION, null, null, null)?.use { c ->
@@ -82,6 +102,9 @@ class FolderScanner(private val context: Context, private val settings: Settings
     private companion object {
         const val TAG = "FolderScanner"
         const val WEEKS = 2
+        const val CALL_DEPTH = 2
+        const val MAX_CALL_FILES = 500
+        val CALL_EXTENSIONS = setOf("amr", "awb", "m4a", "mp3", "aac", "wav", "flac", "ogg", "oga", "opus", "3gp", "3ga", "mka")
         const val WRITE_SETTLE_MS = 3_000L
         val WEEK = Regex("""\d{6}""")
         val PROJECTION = arrayOf(

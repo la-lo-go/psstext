@@ -23,6 +23,7 @@ import dev.lalogo.psstext.data.db.AppDatabase
 import dev.lalogo.psstext.engine.Catalog
 import dev.lalogo.psstext.engine.CatalogModel
 import dev.lalogo.psstext.engine.phoneLanguage
+import dev.lalogo.psstext.ingest.ScanScheduler
 import dev.lalogo.psstext.retention.Retention
 import dev.lalogo.psstext.retention.RetentionPreview
 import dev.lalogo.psstext.ui.onboarding.Access
@@ -172,6 +173,7 @@ class SettingsViewModel(
             is SettingsAction.FolderPicked -> viewModelScope.launch { pickFolder(action.source, action.uri) }
             is SettingsAction.RemoveFolder -> viewModelScope.launch {
                 settings.current().grants[action.source.id]?.let { Access.removeFolder(context, settings, action.source, it.treeUri) }
+                syncCallScan(action.source, false)
             }
             is SettingsAction.Export -> runFile(SettingsMessage.EXPORTED) { backup.export(action.uri) }
             is SettingsAction.Backup -> runFile(SettingsMessage.BACKED_UP) { backup.backup(action.uri) }
@@ -202,6 +204,10 @@ class SettingsViewModel(
         local.update { it.copy(pendingDelete = null) }
     }
 
+    private fun syncCallScan(source: Source, on: Boolean) {
+        if (source.isCalls) ScanScheduler.setPeriodic(context, on)
+    }
+
     /** A new folder replaces the old grant. Release the old permission: the system keeps a limited number of them. */
     private suspend fun pickFolder(source: Source, uri: Uri) {
         val old = settings.current().grants[source.id]?.treeUri
@@ -210,6 +216,7 @@ class SettingsViewModel(
             return
         }
         if (old != null && old != uri.toString()) runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(old), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        syncCallScan(source, true)
     }
 
     /** docs/BACKUP-FAILURES.md B2, B3: a failed write shows one message. */

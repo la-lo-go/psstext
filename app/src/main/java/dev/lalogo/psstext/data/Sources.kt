@@ -11,6 +11,8 @@ data class Source(val id: String, val packageName: String, val folder: String) {
     /** Start location of the SAF folder picker. */
     val initialUri: Uri get() = DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE_AUTHORITY, "primary:$folder")
 
+    val isCalls: Boolean get() = id == Sources.CALLS_ID
+
     fun isInstalled(context: Context): Boolean = runCatching { context.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0)) }.isSuccess
 }
 
@@ -21,13 +23,23 @@ object Sources {
     val BUSINESS = Source("wab", "com.whatsapp.w4b", "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Voice Notes")
     val all = listOf(WHATSAPP, BUSINESS)
 
+    /**
+     * Call recordings. Not an app: the user picks the folder of the call recorder (Cube ACR, the phone call recorder). There is no package,
+     * no notification and no attribution: the file name gives the contact (docs/INGEST-FAILURES.md, section "Call recordings").
+     */
+    const val CALLS_ID = "calls"
+    val CALLS = Source(CALLS_ID, "", "Recordings")
+
+    /** The sources that the folder scan reads. [all] stays the list of messenger apps. */
+    val scanned = all + CALLS
+
     /** Source ID of notes that come from share-in. */
     const val SHARE = "share"
 
     /** The E2E test package posts notifications in the WhatsApp format (docs/PLAN.md 11.2). Debug builds only. */
     const val TEST_PACKAGE = "dev.lalogo.psstext.test"
 
-    fun byId(id: String): Source? = all.firstOrNull { it.id == id }
+    fun byId(id: String): Source? = scanned.firstOrNull { it.id == id }
 
     fun forNotificationPackage(pkg: String): Source? =
         all.firstOrNull { it.packageName == pkg } ?: WHATSAPP.takeIf { BuildConfig.DEBUG && pkg == TEST_PACKAGE }
