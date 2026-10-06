@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.mutableFloatStateOf
@@ -74,6 +73,7 @@ import androidx.core.net.toUri
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.ui.components.PlayToggle
+import dev.lalogo.psstext.ui.components.SeekSlider
 import dev.lalogo.psstext.data.db.VoiceNote
 import dev.lalogo.psstext.engine.TimedWord
 import dev.lalogo.psstext.search.ParsedQuery
@@ -333,7 +333,7 @@ fun WordText(
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val gapped = rememberFirstLineGap(annotated, firstLineGap, MaterialTheme.typography.bodyLarge)
     val pill = rememberWordPill(layout, word)
-    val pad = with(LocalDensity.current) { PILL_PAD.toPx() }
+    val pad = with(LocalDensity.current) { WORD_PILL_PAD.toPx() }
     Text(
         gapped.text,
         modifier.drawBehind {
@@ -378,7 +378,8 @@ private fun TextLayoutResult.wordBox(word: IntRange): Rect {
 }
 
 private const val UPCOMING_ALPHA = 0.7f
-private val PILL_PAD = 3.dp
+/** The room of the pill on each side of a word. The text box must leave it free, or the pill of a word at a line edge is cut. */
+internal val WORD_PILL_PAD = 3.dp
 
 /** The text to draw and the layout callback that tells how wide the text box is. */
 class GappedText(val text: AnnotatedString, val onLayout: (TextLayoutResult) -> Unit)
@@ -421,8 +422,9 @@ fun GapText(text: AnnotatedString, gap: Dp, modifier: Modifier, style: TextStyle
 private const val MS_PER_S = 1000f
 
 /**
- * Compact row: play, time and [trailing] (the time of the note). A thin seek bar shows above it only while the note is
- * active, for notes with or without word times (docs/PLAN.md 10).
+ * Play on the left. On its right: a thin seek bar, only while the note is active (docs/PLAN.md 10), and under it the
+ * time, the speed and [trailing] (the time of the note). The bar and the time start at the same x. A note that is not
+ * active shows only its length.
  */
 @Composable
 fun PlayerBar(note: VoiceNote, player: ChatPlayer, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
@@ -431,20 +433,25 @@ fun PlayerBar(note: VoiceNote, player: ChatPlayer, modifier: Modifier = Modifier
     val position by rememberPosition(player, note.id)
     // One rounded pill with room around it: the controls do not touch the text, the card edge or each other.
     Surface(modifier, shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-            AnimatedVisibility(!missing && player.isActive(note.id), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                SeekBar(note, player, position)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PlayToggle(playing, !missing, stringResource(if (playing) R.string.chat_pause else R.string.chat_play), Modifier.testTag("play_${note.id}")) { player.toggle(note) }
-                if (missing) {
-                    Text(stringResource(R.string.chat_audio_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    Text("${duration(position)} / ${duration(note.durationMs)}", style = MaterialTheme.typography.labelMedium)
-                    SpeedChip(player.speed, "speed_${note.id}") { player.changeSpeed(nextSpeed(player.speed)) }
+        Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            PlayToggle(playing, !missing, stringResource(if (playing) R.string.chat_pause else R.string.chat_play), Modifier.testTag("play_${note.id}")) { player.toggle(note) }
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
+                val active = !missing && player.isActive(note.id)
+                AnimatedVisibility(active, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    SeekBar(note, player, position)
                 }
-                Spacer(Modifier.weight(1f))
-                trailing()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (missing) {
+                        Text(stringResource(R.string.chat_audio_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        val time = if (active) "${duration(position)} / ${duration(note.durationMs)}" else duration(note.durationMs)
+                        // Digits of one width: the text does not shake at each second.
+                        Text(time, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
+                        SpeedChip(player.speed, "speed_${note.id}") { player.changeSpeed(nextSpeed(player.speed)) }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    trailing()
+                }
             }
         }
     }
@@ -479,14 +486,14 @@ private fun SpeedChip(speed: Float, tag: String, onClick: () -> Unit) {
 private fun SeekBar(note: VoiceNote, player: ChatPlayer, position: Long) {
     var drag by remember { mutableStateOf<Float?>(null) }
     val end = note.durationMs.coerceAtLeast(1).toFloat()
-    Slider(
+    SeekSlider(
         value = drag ?: position.coerceAtMost(note.durationMs).toFloat(),
+        valueRange = 0f..end,
         onValueChange = {
             drag = it
             player.seekTo(note, it.toLong(), play = false)
         },
         onValueChangeFinished = { drag = null },
-        valueRange = 0f..end,
-        modifier = Modifier.fillMaxWidth().height(24.dp).padding(horizontal = 8.dp).testTag("seek_${note.id}"),
+        modifier = Modifier.fillMaxWidth().height(28.dp).testTag("seek_${note.id}"),
     )
 }

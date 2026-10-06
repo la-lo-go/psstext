@@ -7,7 +7,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -206,6 +211,26 @@ fun PlayToggle(playing: Boolean, enabled: Boolean, description: String, modifier
     ) {
         Icon(painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow), description)
     }
+}
+
+/**
+ * A thin seek bar with a narrow thumb and no stop dot at the end. The track starts at the left edge of the bar, so it
+ * lines up with the text under it.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SeekSlider(value: Float, valueRange: ClosedFloatingPointRange<Float>, onValueChange: (Float) -> Unit, onValueChangeFinished: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        onValueChangeFinished = onValueChangeFinished,
+        interactionSource = interaction,
+        thumb = { SliderDefaults.Thumb(interaction, thumbSize = DpSize(4.dp, 20.dp)) },
+        track = { SliderDefaults.Track(it, Modifier.height(6.dp), drawStopIndicator = null, thumbTrackGapSize = 3.dp) },
+        valueRange = valueRange,
+    )
 }
 
 /** Fast standard resize for content that opens and closes in place, such as a long transcript. */

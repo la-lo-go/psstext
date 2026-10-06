@@ -57,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -686,7 +687,7 @@ private fun noteActions(context: Context, item: NoteItem, host: NoteHost, canSum
 @Composable
 private fun TimeChip(note: VoiceNote) {
     val time = DateUtils.formatDateTime(LocalContext.current, note.receivedAt, DateUtils.FORMAT_SHOW_TIME)
-    Surface(Modifier.padding(end = 8.dp).testTag("note_time_${note.id}"), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Surface(Modifier.testTag("note_time_${note.id}"), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Text(time, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -849,10 +850,11 @@ internal fun Collapsible(tag: String, force: Boolean = false, focus: Int = -1, t
     }
     // The resize animation joins after the first text layout: the jump from the height estimate must not animate, or
     // the list moves while it scrolls. A modifier that joins measures its first size without an animation.
-    Box(if (layout != null) Modifier.quickResize() else Modifier) {
-        Box(viewport) { text { layout = it } }
+    // The clip goes WORD_PILL_PAD past the text on each side, so the pill of a word at a line edge is not cut.
+    Box(Modifier.bleed(WORD_PILL_PAD).then(if (layout != null) Modifier.quickResize() else Modifier)) {
+        Box(viewport.padding(horizontal = WORD_PILL_PAD)) { text { layout = it } }
         if (cut) {
-            FilledTonalIconButton(onClick = { open = !open }, modifier = Modifier.align(Alignment.BottomEnd).size(button).testTag(tag)) {
+            FilledTonalIconButton(onClick = { open = !open }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = WORD_PILL_PAD).size(button).testTag(tag)) {
                 Icon(
                     painterResource(if (open) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
                     stringResource(if (open) R.string.chat_collapse else R.string.chat_expand),
@@ -861,6 +863,13 @@ internal fun Collapsible(tag: String, force: Boolean = false, focus: Int = -1, t
             }
         }
     }
+}
+
+/** Widens the box by [x] on each side, past the bounds that the parent gives. The content must pad itself by [x]. */
+private fun Modifier.bleed(x: Dp) = layout { measurable, constraints ->
+    val px = x.roundToPx()
+    val placeable = measurable.measure(constraints.copy(minWidth = constraints.minWidth + 2 * px, maxWidth = constraints.maxWidth + 2 * px))
+    layout(placeable.width - 2 * px, placeable.height) { placeable.place(-px, 0) }
 }
 
 /** Fades the last visible line to transparent. At the end of the text nothing is cut, so nothing fades. */
