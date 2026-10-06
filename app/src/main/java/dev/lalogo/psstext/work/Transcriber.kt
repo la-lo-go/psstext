@@ -1,0 +1,127 @@
+package dev.lalogo.psstext.work
+
+import android.content.Context
+import android.net.Uri
+import android.os.SystemClock
+import dev.lalogo.psstext.audio.AudioDecoder
+import dev.lalogo.psstext.audio.DecodeException
+import dev.lalogo.psstext.audio.VadChunker
+import dev.lalogo.psstext.data.SettingsRepository
+import dev.lalogo.psstext.data.db.AppDatabase
+import dev.lalogo.psstext.data.db.Chat
+import dev.lalogo.psstext.data.db.NoteStatus
+import dev.lalogo.psstext.data.db.Transcript
+import dev.lalogo.psstext.data.db.VoiceNote
+import dev.lalogo.psstext.engine.Catalog
+import dev.lalogo.psstext.engine.CatalogModel
+import dev.lalogo.psstext.engine.EngineHost
+import dev.lalogo.psstext.engine.EngineLoadException
+import dev.lalogo.psstext.engine.EngineResult
+import dev.lalogo.psstext.engine.SAMPLE_RATE
+import dev.lalogo.psstext.engine.TimedWord
+import dev.lalogo.psstext.engine.offerFor
+import dev.lalogo.psstext.engine.phoneLanguage
+import dev.lalogo.psstext.engine.resolveModel
+import dev.lalogo.psstext.notify.Notifier
+import dev.lalogo.psstext.search.Normalizer
+import dev.lalogo.psstext.search.Vocabulary
+import dev.lalogo.psstext.summary.Summarizer
+import dev.lalogo.psstext.translate.Translator
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/** The transcription job of docs/PLAN.md 6.6. Failure kinds: docs/ENGINE-FAILURES.md. */
+class Transcriber(
+    private val context: Context,
+    private val db: AppDatabase,
+    private val settings: SettingsRepository,
+    private val catalog: Catalog,
+    private val host: EngineHost,
+    private val translator: Translator,
+    private val summarizer: Summarizer,
+    private val notifier: Notifier,
+    private val vocabulary: Vocabulary,
+    private val guard: CrashGuard,
+) {
+    private class Failed(val kind: String, val missing: Boolean = false) : Exception(kind)
+
+    suspend fun run(noteId: Long, modelId: String?, language: String?) {
+        val note = db.notes().get(noteId)?.takeIf { it.trashedAt == null } ?: return
+        val chat = note.chatId?.let { db.chats().get(it) }
+        val s = settings.current()
+        val installed = db.models().all()
+        val res = resolveModel(
+            catalog.models, installed.map { it.modelId }.toSet(), s.defaultModelId, modelId ?: chat?.modelLock,
+            language ?: chat?.languageLock ?: s.globalLanguage, installed.associate { it.modelId to it.measuredRtf },
+        )
+        val model = res.model ?: return needsModel(note, chat, res.neededLanguage ?: phoneLanguage(), installed.map { it.modelId }.toSet())
+        db.notes().setStatus(noteId, NoteStatus.RUNNING)
+        try {
+            val pcm = decode(note)
+            val started = SystemClock.elapsedRealtime()
+            val result = recognize(noteId, model, pcm, res.language)
+            save(note, chat, model, result, SystemClock.elapsedRealtime() - started, pcm.size)
+            db.notes().update(
+                note.copy(
+                    status = NoteStatus.DONE, detail = null, usedFallbackModel = res.fallback, fileMissing = false,
+                    durationMs = note.durationMs.takeIf { it > 0 } ?: (pcm.size * 1000L / SAMPLE_RATE),
+                ),
+            )
+            notifier.transcribed(noteId)
+        } catch (f: Failed) {
+            db.notes().setStatus(noteId, NoteStatus.FAILED, f.kind)
+            if (f.missing) db.notes().setFileMissing(noteId, true)
+        }
+    }
+
+    private suspend fun needsModel(note: VoiceNote, chat: Chat?, language: String, installed: Set<String>) {
+        db.notes().setStatus(note.id, NoteStatus.NEEDS_MODEL, language)
+        notifier.needsModel(note.id, chat?.title, language, offerFor(catalog.models, installed, language))
+    }
+
+    private fun decode(note: VoiceNote): FloatArray = try {
+        AudioDecoder.decode(context, Uri.parse(note.uri))
+    } catch (e: DecodeException) {
+        throw Failed(e.kind, missing = e.kind == "missing")
+    } catch (e: OutOfMemoryError) {
+        throw Failed("memory")
+    }
+
+    private suspend fun recognize(noteId: Long, model: CatalogModel, pcm: FloatArray, language: String?): EngineResult = try {
+        guard.around(noteId, model.id) {
+            host.use(model) { engine ->
+                val parts = VadChunker(context).split(pcm, model.maxChunkSec).map { chunk ->
+                    val offset = chunk.start.toFloat() / SAMPLE_RATE
+                    engine.transcribe(chunk.pcm, language).let { r -> r.copy(words = r.words.map { TimedWord(it.w, it.s + offset, it.e + offset) }) }
+                }
+                EngineResult(parts.joinToString(" ") { it.text }.trim(), parts.firstNotNullOfOrNull { it.language }, parts.flatMap { it.words })
+            }
+        }
+    } catch (e: EngineLoadException) {
+        throw Failed("model_files")
+    } catch (e: OutOfMemoryError) {
+        throw Failed("memory")
+    } catch (e: Failed) {
+        throw e
+    } catch (e: Exception) {
+        throw Failed("engine")
+    }
+
+    private suspend fun save(note: VoiceNote, chat: Chat?, model: CatalogModel, r: EngineResult, ms: Long, samples: Int) {
+        val language = r.language ?: translator.identify(r.text)
+        val s = settings.current()
+        val target = s.translateTarget ?: phoneLanguage()
+        val translation = if (chat?.translateOn == true) translator.translate(r.text, language, target) else null
+        val summary = if (samples.toLong() * 1000 / SAMPLE_RATE > Summarizer.MIN_MS) summarizer.summarize(r.text, language) else null
+        val previous = db.transcripts().get(note.id)
+        val t = Transcript(
+            noteId = note.id, text = r.text, normText = Normalizer.normalize(r.text), language = language, modelId = model.id,
+            wordsJson = r.words.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) },
+            translation = translation, normTranslation = translation?.let(Normalizer::normalize), translationLanguage = translation?.let { target },
+            summary = summary, normSummary = summary?.let(Normalizer::normalize), processingMs = ms, createdAt = System.currentTimeMillis(),
+            previousText = previous?.text,
+        )
+        db.transcripts().upsert(t)
+        vocabulary.add(listOfNotNull(t.normText, t.normTranslation, t.normSummary).joinToString(" "))
+    }
+}

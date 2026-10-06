@@ -1,0 +1,63 @@
+package dev.lalogo.psstext.translate
+
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.languageid.LanguageIdentification
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.TranslateRemoteModel
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.TranslatorOptions
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** On-device translation with ML Kit (docs/ENGINE-FAILURES.md T1-T4). */
+class Translator {
+    private val models = RemoteModelManager.getInstance()
+
+    fun supported(language: String?): Boolean = language != null && TranslateLanguage.fromLanguageTag(language) != null
+
+    /** Downloads the two language models. Returns false when the download fails or times out. */
+    suspend fun prepare(from: String, to: String, wifiOnly: Boolean): Boolean = runCatching {
+        val conditions = DownloadConditions.Builder().apply { if (wifiOnly) requireWifi() }.build()
+        listOf(from, to).filter { it != TranslateLanguage.ENGLISH }.all { lang ->
+            val model = TranslateRemoteModel.Builder(TranslateLanguage.fromLanguageTag(lang) ?: return false).build()
+            withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) { models.download(model, conditions).await(); true } ?: false
+        }
+    }.getOrDefault(false)
+
+    suspend fun isReady(from: String, to: String): Boolean = runCatching {
+        listOf(from, to).filter { it != TranslateLanguage.ENGLISH }.all { lang ->
+            models.isModelDownloaded(TranslateRemoteModel.Builder(TranslateLanguage.fromLanguageTag(lang) ?: return false).build()).await()
+        }
+    }.getOrDefault(false)
+
+    /** Null when no translation applies or the models are not on the device. A job never downloads models. */
+    suspend fun translate(text: String, from: String?, to: String): String? {
+        if (from == null || from == to || text.isBlank() || !supported(from) || !supported(to) || !isReady(from, to)) return null
+        val options = TranslatorOptions.Builder()
+            .setSourceLanguage(TranslateLanguage.fromLanguageTag(from)!!)
+            .setTargetLanguage(TranslateLanguage.fromLanguageTag(to)!!)
+            .build()
+        val client = Translation.getClient(options)
+        return try {
+            runCatching { client.translate(text).await() }.getOrNull()
+        } finally {
+            client.close()
+        }
+    }
+
+    /** ML Kit language identification on text, for engines that give no language. */
+    suspend fun identify(text: String): String? {
+        if (text.isBlank()) return null
+        val client = LanguageIdentification.getClient()
+        return try {
+            runCatching { client.identifyLanguage(text).await() }.getOrNull()?.takeIf { it != "und" }?.substringBefore('-')
+        } finally {
+            client.close()
+        }
+    }
+
+    private companion object {
+        const val DOWNLOAD_TIMEOUT_MS = 180_000L
+    }
+}
