@@ -4,6 +4,15 @@ import android.content.Context
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -97,6 +106,10 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
     private var player: MediaPlayer? = null
     private var seeking = false
 
+    /** The position that the last seek gave, and the jump of the media clock after it (null until it is measured). */
+    private var seekedTo = 0L
+    private var offsetMs: Long? = null
+
     fun isPlaying(id: Long) = playing && noteId == id
 
     /** Sets the speed from the saved value. It does not save it again. */
@@ -140,7 +153,7 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
 
     suspend fun track() {
         while (playing) {
-            player?.takeIf { !seeking }?.let { positionMs = it.heardMs() }
+            player?.takeIf { !seeking }?.let { positionMs = heard(it) }
             delay(TICK_MS)
         }
     }
@@ -154,10 +167,24 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
         positionMs = 0
     }
 
+    /**
+     * docs/PLAYER-FAILURES.md P8: in the first Ogg page of a note, the media clock stays at the seek position until the
+     * sound starts, then jumps ahead (to 1127 ms on a Galaxy S24 Ultra while the sound starts at 0) and keeps that lead to
+     * the end. The first value after the clock moves gives the jump. A small step is the normal start of the clock.
+     */
+    private fun heard(p: MediaPlayer): Long {
+        val clock = p.currentPosition.toLong()
+        val offset = offsetMs ?: if (clock == seekedTo) return seekedTo else (clock - seekedTo).takeIf { it > MIN_JUMP_MS } ?: 0L
+        offsetMs = offset
+        return (p.heardMs() - offset).coerceAtLeast(0L)
+    }
+
     private fun start(p: MediaPlayer) {
-        if (!seeking && p.currentPosition >= p.duration - END_MS) {
+        // Each start seeks, so the jump of P8 is measured again. The corrected position is the resume point: the clock
+        // value would skip the length of the jump.
+        if (!seeking) {
             seeking = true
-            p.seekTo(0)
+            p.seekTo(if (positionMs >= p.duration - END_MS) 0L else positionMs, MediaPlayer.SEEK_CLOSEST)
         }
         p.start()
         applySpeed(p)
@@ -190,7 +217,9 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
         }
         p.setOnSeekCompleteListener {
             seeking = false
-            positionMs = it.currentPosition.toLong()
+            seekedTo = it.currentPosition.toLong()
+            offsetMs = null
+            positionMs = seekedTo
         }
         player = p
         noteId = note.id
@@ -200,6 +229,7 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
     private companion object {
         const val TICK_MS = 30L
         const val END_MS = 50
+        const val MIN_JUMP_MS = 200L
     }
 }
 
@@ -265,7 +295,10 @@ fun alignWords(text: String, words: List<TimedWord>): List<IntRange?> {
     }
 }
 
-/** The transcript. The current word and the hits of [find] are highlighted. A tap on a word plays from it. */
+/**
+ * The transcript. A tap on a word plays from it. A pill slides behind the current word, and the words after it are dim.
+ * The current word is not bold: a wider word moved the next words and could change the line breaks at each word.
+ */
 @Composable
 fun WordText(
     text: String,
@@ -284,19 +317,30 @@ fun WordText(
     // One plain text and one tap handler. A link for each word made Compose build a path for each word on every frame,
     // and long chats stopped the main thread (ANR on a Galaxy S24 Ultra).
     val ranges = remember(text, words) { alignWords(text, words) }
-    val annotated = remember(text, ranges, current, style, find, extraStyles) {
+    val word = ranges.getOrNull(current)
+    val colors = MaterialTheme.colorScheme
+    val annotated = remember(text, word, style, find, extraStyles, colors) {
         buildAnnotatedString {
             append(text)
+            word?.let {
+                addStyle(SpanStyle(color = colors.onSurfaceVariant.copy(alpha = UPCOMING_ALPHA)), it.last + 1, text.length)
+                addStyle(SpanStyle(color = colors.onPrimaryContainer), it.first, it.last + 1)
+            }
             extraStyles.forEach { addStyle(it.item, it.start, it.end) }
-            ranges.getOrNull(current)?.let { addStyle(style, it.first, it.last + 1) }
             find?.let { q -> SearchEngine.highlights(text, q).forEach { addStyle(style, it.first, it.last + 1) } }
         }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val gapped = rememberFirstLineGap(annotated, firstLineGap, MaterialTheme.typography.bodyLarge)
+    val pill = rememberWordPill(layout, word)
+    val pad = with(LocalDensity.current) { PILL_PAD.toPx() }
     Text(
         gapped.text,
-        modifier.pointerInput(text, words) {
+        modifier.drawBehind {
+            pill.value.takeIf { word != null && it != Rect.Zero }?.let {
+                drawRoundRect(colors.primaryContainer, Offset(it.left - pad, it.top), Size(it.width + 2 * pad, it.height), CornerRadius(it.height / 2))
+            }
+        }.pointerInput(text, words) {
             detectTapGestures { point ->
                 val offset = layout?.getOffsetForPosition(point) ?: return@detectTapGestures
                 val i = ranges.indexOfLast { it != null && it.first <= offset }
@@ -307,6 +351,34 @@ fun WordText(
         onTextLayout = { layout = it; gapped.onLayout(it); onTextLayout(it) },
     )
 }
+
+/**
+ * The box of the current word, animated from word to word. It jumps with no animation to the first word and to a new
+ * line: a slide across the text from the end of one line to the start of the next is hard to follow.
+ */
+@Composable
+private fun rememberWordPill(layout: TextLayoutResult?, word: IntRange?): State<Rect> {
+    val box = layout?.let { l -> word?.takeIf { it.last < l.layoutInput.text.length }?.let { l.wordBox(it) } }
+    val pill = remember { Animatable(Rect.Zero, Rect.VectorConverter) }
+    LaunchedEffect(box) {
+        when {
+            box == null -> pill.snapTo(Rect.Zero)
+            pill.value == Rect.Zero || abs(pill.value.top - box.top) > 1f -> pill.snapTo(box)
+            else -> pill.animateTo(box, spring(stiffness = Spring.StiffnessMedium))
+        }
+    }
+    return pill.asState()
+}
+
+/** A word that the line end cuts gets the box of its part on the first line. */
+private fun TextLayoutResult.wordBox(word: IntRange): Rect {
+    val line = getLineForOffset(word.first)
+    val last = minOf(word.last, getLineEnd(line, visibleEnd = true) - 1).coerceAtLeast(word.first)
+    return Rect(getBoundingBox(word.first).left, getLineTop(line), getBoundingBox(last).right, getLineBottom(line))
+}
+
+private const val UPCOMING_ALPHA = 0.7f
+private val PILL_PAD = 3.dp
 
 /** The text to draw and the layout callback that tells how wide the text box is. */
 class GappedText(val text: AnnotatedString, val onLayout: (TextLayoutResult) -> Unit)
