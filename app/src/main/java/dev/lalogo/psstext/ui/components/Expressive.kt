@@ -12,7 +12,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.offset
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -214,8 +216,8 @@ fun PlayToggle(playing: Boolean, enabled: Boolean, description: String, modifier
 }
 
 /**
- * A thin seek bar with a narrow thumb and no stop dot at the end. The track starts at the left edge of the bar, so it
- * lines up with the text under it.
+ * A thin seek bar with a narrow thumb and no stop dot at the end. The Slider keeps half a thumb free at each end of the
+ * track. The bar is that much wider on each side, so the track ends line up with the edges of the box it gets.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -224,14 +226,20 @@ fun SeekSlider(value: Float, valueRange: ClosedFloatingPointRange<Float>, onValu
     Slider(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier,
+        modifier = modifier.layout { measurable, constraints ->
+            val bleed = (SEEK_THUMB_WIDTH / 2).roundToPx()
+            val placeable = measurable.measure(constraints.offset(horizontal = 2 * bleed))
+            layout(placeable.width - 2 * bleed, placeable.height) { placeable.place(-bleed, 0) }
+        },
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interaction,
-        thumb = { SliderDefaults.Thumb(interaction, thumbSize = DpSize(4.dp, 20.dp)) },
+        thumb = { SliderDefaults.Thumb(interaction, thumbSize = DpSize(SEEK_THUMB_WIDTH, 20.dp)) },
         track = { SliderDefaults.Track(it, Modifier.height(6.dp), drawStopIndicator = null, thumbTrackGapSize = 3.dp) },
         valueRange = valueRange,
     )
 }
+
+private val SEEK_THUMB_WIDTH = 4.dp
 
 /** Fast standard resize for content that opens and closes in place, such as a long transcript. */
 fun Modifier.quickResize(): Modifier = animateContentSize(MotionScheme.standard().fastSpatialSpec())

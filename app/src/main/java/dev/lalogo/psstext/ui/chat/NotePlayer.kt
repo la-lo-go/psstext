@@ -422,9 +422,8 @@ fun GapText(text: AnnotatedString, gap: Dp, modifier: Modifier, style: TextStyle
 private const val MS_PER_S = 1000f
 
 /**
- * Play on the left. On its right: a thin seek bar, only while the note is active (docs/PLAN.md 10), and under it the
- * time, the speed and [trailing] (the time of the note). The bar and the time start at the same x. A note that is not
- * active shows only its length.
+ * Compact row: play, time, speed and [trailing] (the time of the note). A thin seek bar shows above it only while the
+ * note is active (docs/PLAN.md 10), as wide as the row. A note that is not active shows only its length.
  */
 @Composable
 fun PlayerBar(note: VoiceNote, player: ChatPlayer, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
@@ -433,25 +432,25 @@ fun PlayerBar(note: VoiceNote, player: ChatPlayer, modifier: Modifier = Modifier
     val position by rememberPosition(player, note.id)
     // One rounded pill with room around it: the controls do not touch the text, the card edge or each other.
     Surface(modifier, shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-        Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            PlayToggle(playing, !missing, stringResource(if (playing) R.string.chat_pause else R.string.chat_play), Modifier.testTag("play_${note.id}")) { player.toggle(note) }
-            Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
-                val active = !missing && player.isActive(note.id)
-                AnimatedVisibility(active, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                    SeekBar(note, player, position)
+        // The bar and the row share the same side padding: the bar starts at the left edge of the play button and ends at
+        // the right edge of the time chip.
+        Column(Modifier.padding(start = 6.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
+            val active = !missing && player.isActive(note.id)
+            AnimatedVisibility(active, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                SeekBar(note, player, position)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PlayToggle(playing, !missing, stringResource(if (playing) R.string.chat_pause else R.string.chat_play), Modifier.testTag("play_${note.id}")) { player.toggle(note) }
+                if (missing) {
+                    Text(stringResource(R.string.chat_audio_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    val time = if (active) "${duration(position)} / ${duration(note.durationMs)}" else duration(note.durationMs)
+                    // Digits of one width: the text does not shake at each second.
+                    Text(time, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
+                    SpeedChip(player.speed, "speed_${note.id}") { player.changeSpeed(nextSpeed(player.speed)) }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (missing) {
-                        Text(stringResource(R.string.chat_audio_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        val time = if (active) "${duration(position)} / ${duration(note.durationMs)}" else duration(note.durationMs)
-                        // Digits of one width: the text does not shake at each second.
-                        Text(time, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
-                        SpeedChip(player.speed, "speed_${note.id}") { player.changeSpeed(nextSpeed(player.speed)) }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    trailing()
-                }
+                Spacer(Modifier.weight(1f))
+                trailing()
             }
         }
     }
