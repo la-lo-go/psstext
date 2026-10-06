@@ -6,6 +6,7 @@ import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.widget.Toast
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
@@ -35,17 +36,22 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import dev.lalogo.psstext.data.AppSettings
 import dev.lalogo.psstext.data.SettingsRepository
+import dev.lalogo.psstext.ingest.SharedAudio
 import dev.lalogo.psstext.notify.Notifier
 import dev.lalogo.psstext.ui.nav.AppDestination
 import dev.lalogo.psstext.ui.nav.AppNav
 import dev.lalogo.psstext.ui.share.SharePickChatSheet
 import dev.lalogo.psstext.ui.theme.PsstextTheme
 import dev.lalogo.psstext.ui.theme.applyNightMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
@@ -124,9 +130,8 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         when (intent?.action) {
-            Intent.ACTION_SEND -> if (isAudio(intent)) IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { sharedUris = listOf(it) }
-            Intent.ACTION_SEND_MULTIPLE -> if (isAudio(intent)) IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                ?.filterNotNull()?.takeIf { it.isNotEmpty() }?.let { sharedUris = it }
+            Intent.ACTION_SEND -> share(intent, listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)))
+            Intent.ACTION_SEND_MULTIPLE -> share(intent, IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull())
             Notifier.ACTION_OPEN_NOTE -> openNote = AppDestination.Chat(
                 intent.getLongExtra(Notifier.EXTRA_CHAT, -1).takeIf { it >= 0 },
                 intent.getLongExtra(Notifier.EXTRA_NOTE, -1).takeIf { it >= 0 },
@@ -134,7 +139,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun isAudio(intent: Intent) = intent.type?.startsWith("audio/") == true || intent.type == "application/ogg"
+    /** An audio type goes to the chat picker at once. A generic type needs a look at the file, off the main thread (I61, I62). */
+    private fun share(intent: Intent, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val type = intent.type
+        if (SharedAudio.isAudioType(type)) {
+            sharedUris = uris
+            return
+        }
+        lifecycleScope.launch {
+            val audio = withContext(Dispatchers.IO) { uris.filter { SharedAudio.accepts(applicationContext, type, it) } }
+            if (audio.isEmpty()) Toast.makeText(this@MainActivity, R.string.share_not_audio, Toast.LENGTH_LONG).show() else sharedUris = audio
+        }
+    }
 
     private fun authenticate() {
         BiometricPrompt.Builder(this)

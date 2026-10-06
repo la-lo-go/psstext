@@ -120,10 +120,10 @@ class E2E(name: String) {
         return FileProvider.getUriForFile(ctx, "$APP.test.files", out)
     }
 
-    /** Shares a clip to the app like WhatsApp does: ACTION_SEND, audio/ogg, a read grant. */
-    fun share(file: String) {
+    /** Shares a clip to the app like WhatsApp does: ACTION_SEND, audio/ogg, a read grant. [type] is the MIME type that the sender gives. */
+    fun share(file: String, type: String = "audio/ogg") {
         val uri = clipUri(file)
-        val intent = Intent(Intent.ACTION_SEND).setType("audio/ogg").putExtra(Intent.EXTRA_STREAM, uri)
+        val intent = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
             .setClassName(APP, "$APP.MainActivity")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ctx.startActivity(intent)

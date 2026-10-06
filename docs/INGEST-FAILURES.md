@@ -60,3 +60,19 @@ Each line gives the failure, the cause, and the required behavior. The attributi
 | I56 | The chat of the hint key was merged into an other chat. | Use the merge target (`docs/ATTRIBUTION-FAILURES.md` A12). |
 | I54 | A note insert and the hint mark are not atomic. | Do both in one Room transaction. |
 | I55 | Old unused hints keep private data. | Each scan deletes unused hints older than 24 h. |
+
+## Share-in of other audio
+
+Apps other than WhatsApp share their own audio: call recorders (Cube ACR gives `.amr`), voice recorders (`.m4a`, `.3gp`, `.mp3`, `.wav`, `.flac`).
+
+| ID | Failure | Required behavior |
+|---|---|---|
+| I60 | A recorder app shares with a generic MIME type (`application/octet-stream`, `video/3gpp`, `video/mp4`) because the file has a weak type (`.amr`, `.3gp`). | The manifest accepts `audio/*`, `application/ogg`, and these three generic types. A file with a type from `audio/*` or `application/ogg` is accepted. A file with a generic type is accepted only when the platform finds an audio track in it. |
+| I61 | A generic share is not audio (a PDF with no type, a text file). | Do not open the chat picker. Show the message "Psstext reads audio files only." Add no note. |
+| I62 | The check of the audio track blocks the main thread. | Run it on `Dispatchers.IO`. Only a generic type needs it. |
+| I63 | The platform has no decoder for the codec (`no_decoder`). | The note fails with the detail `no_decoder`, as before. The message names the problem. |
+| I64 | AMR has a sample rate of 8 kHz (narrowband) or 16 kHz (wideband). The engines need 16 kHz. | The decoder resamples to 16 kHz. Narrowband speech has less quality: known limit. |
+| I65 | A call recording is long. | The limit of 30 min (`too_long`) stays. |
+| I66 | The recorder does not give the file date (a `FileProvider` has no `last_modified` column). | The note time is the share time plus the index of the file, as before. |
+| I67 | Two recorders give two files with the same name and size. | Known limit: the second is a known note (I12). |
+

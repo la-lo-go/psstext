@@ -167,4 +167,5 @@
     <string name="picker_create">Chat nuevo «%1$s»</string>
     <string name="picker_none">Ningún chat tiene este nombre</string>
     <string name="picker_current">Chat actual</string>
+    <string name="share_not_audio">Psstext solo lee archivos de audio.</string>
 </resources>

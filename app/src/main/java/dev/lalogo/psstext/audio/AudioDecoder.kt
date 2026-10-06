@@ -34,6 +34,17 @@ object AudioDecoder {
         }
     }.getOrNull()
 
+    /** True when the platform finds an audio track in the file. A file that it cannot open has none. */
+    fun hasAudio(context: Context, uri: Uri): Boolean = runCatching {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(context, uri, null)
+            (0 until extractor.trackCount).any { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+        } finally {
+            extractor.release()
+        }
+    }.getOrDefault(false)
+
     fun decode(context: Context, uri: Uri): FloatArray {
         val extractor = MediaExtractor()
         try {

@@ -71,3 +71,20 @@ The script:
 4. Writes `e2e/corpus/manifest.json`.
 
 The selection is deterministic. A different `ffmpeg` or `libopus` version can give different bytes, but the same clips and references.
+
+## 4. Format clips
+
+`e2e/corpus/formats/` has the same speech in other audio formats, for E2E-FORMATS. They are not in `manifest.json`: the WER benchmark does not use them.
+
+| File | Codec | Source clip |
+|---|---|---|
+| `es_01.amr` | AMR narrowband, 8 kHz, 12.2 kbps | `es_01.opus` |
+| `es_02.amr` | AMR narrowband, 8 kHz, 12.2 kbps | `es_02.opus` |
+| `es_01.awb` | AMR wideband, 16 kHz, 23.85 kbps | `es_01.opus` |
+| `es_01.m4a` | AAC, 32 kbps | `es_01.opus` |
+| `es_01.mp3` | MP3, 32 kbps | `es_01.opus` |
+| `es_01.3gp` | AMR narrowband in 3GP | `es_01.opus` |
+| `not_audio.txt` | A text file, for the refusal of a share with no audio | |
+
+They come from the FLEURS clip of the same name (CC-BY-4.0) with `ffmpeg`.
+
