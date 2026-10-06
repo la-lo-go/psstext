@@ -1,0 +1,54 @@
+{
+ "call_2speakers.amr": {
+  "people": 2,
+  "durationSec": 46.16,
+  "segments": [
+   {
+    "speaker": "A",
+    "start": 0.0,
+    "end": 12.12
+   },
+   {
+    "speaker": "B",
+    "start": 12.82,
+    "end": 22.0
+   },
+   {
+    "speaker": "A",
+    "start": 22.7,
+    "end": 34.82
+   },
+   {
+    "speaker": "B",
+    "start": 35.52,
+    "end": 44.7
+   }
+  ]
+ },
+ "call_3speakers.amr": {
+  "people": 3,
+  "durationSec": 45.36,
+  "segments": [
+   {
+    "speaker": "A",
+    "start": 0.0,
+    "end": 12.12
+   },
+   {
+    "speaker": "B",
+    "start": 12.82,
+    "end": 22.0
+   },
+   {
+    "speaker": "C",
+    "start": 22.7,
+    "end": 31.1
+   },
+   {
+    "speaker": "A",
+    "start": 31.8,
+    "end": 43.92
+   }
+  ]
+ }
+}
