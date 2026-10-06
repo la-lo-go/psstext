@@ -11,6 +11,7 @@ import dev.lalogo.psstext.data.SourceGrant
 import dev.lalogo.psstext.data.Sources
 import dev.lalogo.psstext.data.db.Chat
 import dev.lalogo.psstext.data.db.ChatSummary
+import dev.lalogo.psstext.data.db.QueueCount
 import dev.lalogo.psstext.ingest.ScanScheduler
 import dev.lalogo.psstext.search.QueryParser
 import dev.lalogo.psstext.search.QueryToken
@@ -47,11 +48,13 @@ data class HomeUiState(
     val needsGrant: Boolean = false,
     val found: Found? = null,
     val pickUris: List<Uri> = emptyList(),
+    val running: Int = 0,
+    val queued: Int = 0,
 ) {
     val searching: Boolean get() = query.isNotBlank() && found?.query != query
 }
 
-private data class ChatsPart(val summaries: List<ChatSummary>, val unassigned: Int, val actions: Int, val needsGrant: Boolean)
+private data class ChatsPart(val summaries: List<ChatSummary>, val unassigned: Int, val actions: Int, val needsGrant: Boolean, val queue: QueueCount)
 
 /** Operators the "add filter" chips offer. Operator names stay English in all UI languages (docs/PLAN.md 8.2). */
 val FILTER_SUGGESTIONS = listOf("is:fav", "is:unconfirmed", "is:translated", "is:failed", "is:edited", "since:today", "since:7d", "dur:>60", "dur:<30")
@@ -78,7 +81,8 @@ class HomeViewModel(
         repo.chats.observeUnassignedCount(),
         repo.chats.observeUnassignedActionCount(),
         settings.settings,
-    ) { summaries, unassigned, actions, s -> ChatsPart(summaries, unassigned, actions, s.onboardingDone && s.grants.isEmpty()) }
+        repo.notes.observeQueue(),
+    ) { summaries, unassigned, actions, s, queue -> ChatsPart(summaries, unassigned, actions, s.onboardingDone && s.grants.isEmpty(), queue) }
 
     val state: StateFlow<HomeUiState> = combine(chats, queryFlow, found, pick) { c, q, f, p ->
         HomeUiState(
@@ -92,6 +96,8 @@ class HomeViewModel(
             query = q,
             found = f.takeIf { q.isNotBlank() },
             pickUris = p,
+            running = c.queue.running,
+            queued = c.queue.queued,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 

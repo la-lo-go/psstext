@@ -1,5 +1,7 @@
 package dev.lalogo.psstext.ui.chat
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import android.content.Context
 import android.media.MediaPlayer
 import androidx.compose.foundation.layout.Row
@@ -26,11 +28,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.core.net.toUri
 import dev.lalogo.psstext.R
@@ -163,17 +163,32 @@ fun WordText(
     val style = highlightStyle()
     val seek by rememberUpdatedState(onSeek)
     val current = currentWord(words, positionMs)
+    // One plain text and one tap handler. A link for each word made Compose build a path for each word on every frame,
+    // and long chats stopped the main thread (ANR on a Galaxy S24 Ultra).
+    val starts = remember(words) { words.runningFold(0) { at, w -> at + w.w.trim().length + 1 }.dropLast(1) }
     val text = remember(words, current, style) {
         buildAnnotatedString {
             words.forEachIndexed { i, w ->
-                withLink(LinkAnnotation.Clickable("w$i") { seek((w.s * MS_PER_S).toLong()) }) {
-                    if (i == current) withStyle(style) { append(w.w.trim()) } else append(w.w.trim())
-                }
+                if (i == current) withStyle(style) { append(w.w.trim()) } else append(w.w.trim())
                 append(' ')
             }
         }
     }
-    Text(text, modifier, style = MaterialTheme.typography.bodyLarge, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = onTextLayout)
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text,
+        modifier.pointerInput(words) {
+            detectTapGestures { point ->
+                val offset = layout?.getOffsetForPosition(point) ?: return@detectTapGestures
+                val i = starts.indexOfLast { it <= offset }
+                if (i >= 0) seek((words[i].s * MS_PER_S).toLong())
+            }
+        },
+        style = MaterialTheme.typography.bodyLarge,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layout = it; onTextLayout(it) },
+    )
 }
 
 private const val MS_PER_S = 1000f

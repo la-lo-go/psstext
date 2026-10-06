@@ -129,6 +129,9 @@ interface NoteDao {
     @Query("SELECT COUNT(*) FROM note WHERE status = 'DONE' AND trashedAt IS NULL")
     fun observeDoneCount(): Flow<Int>
 
+    @Query("SELECT COALESCE(SUM(status = 'RUNNING'), 0) AS running, COALESCE(SUM(status = 'QUEUED'), 0) AS queued FROM note WHERE trashedAt IS NULL")
+    fun observeQueue(): Flow<QueueCount>
+
     @Query("SELECT COALESCE(SUM(durationMs), 0) FROM note WHERE status = 'DONE' AND trashedAt IS NULL")
     fun observeDoneDuration(): Flow<Long>
 
@@ -177,6 +180,8 @@ interface ModelDao {
     @Query("DELETE FROM installed_model WHERE modelId = :id")
     suspend fun delete(id: String)
 }
+
+data class QueueCount(val running: Int, val queued: Int)
 
 data class TagCount(val id: Long, val name: String, val notes: Int)
 

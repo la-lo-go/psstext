@@ -151,6 +151,7 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + FAB_SPACE),
         ) {
+            if (state.running + state.queued > 0) item(key = "queue") { QueueRow(state.running, state.queued) }
             if (state.needsGrant) item(key = "grant") { GrantBanner { folderPicker.launch(Sources.WHATSAPP.initialUri) } }
             if (query.isBlank()) chatItems(state, selected, hasSelection, actions) else searchItems(state) { onNavigate(AppDestination.Chat(it.note.chatId, it.note.id)) }
         }
@@ -431,4 +432,17 @@ private fun resultText(t: Transcript, parsed: ParsedQuery): Pair<String, List<In
         .map { it to SearchEngine.highlights(it, parsed) }
         .firstOrNull { it.second.isNotEmpty() } ?: (t.text to emptyList())
     return snippet(hit.first, hit.second)
+}
+
+/** Progress of the transcription queue, for example after a batch import. */
+@Composable
+private fun QueueRow(running: Int, queued: Int) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("queue_status"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SmallLoadingIndicator()
+        Text(stringResource(R.string.home_queue, running, queued), style = MaterialTheme.typography.bodyMedium)
+    }
 }

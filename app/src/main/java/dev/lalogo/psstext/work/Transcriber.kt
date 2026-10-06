@@ -28,6 +28,8 @@ import dev.lalogo.psstext.search.Normalizer
 import dev.lalogo.psstext.search.Vocabulary
 import dev.lalogo.psstext.summary.Summarizer
 import dev.lalogo.psstext.translate.Translator
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -48,9 +50,16 @@ class Transcriber(
 
     private companion object {
         const val TAG = "Transcriber"
+        val serial = Mutex()
     }
 
-    suspend fun run(noteId: Long, modelId: String?, language: String?) {
+    /**
+     * One job at a time. WorkManager runs several workers at once, and a batch import made each one decode its own PCM:
+     * the process ran out of memory. The engine is serial anyway (EngineHost).
+     */
+    suspend fun run(noteId: Long, modelId: String?, language: String?) = serial.withLock { runOne(noteId, modelId, language) }
+
+    private suspend fun runOne(noteId: Long, modelId: String?, language: String?) {
         val note = db.notes().get(noteId)?.takeIf { it.trashedAt == null } ?: return
         val chat = note.chatId?.let { db.chats().get(it) }
         val s = settings.current()

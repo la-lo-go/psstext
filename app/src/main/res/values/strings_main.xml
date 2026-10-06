@@ -131,4 +131,5 @@
     <string name="chat_summarizing">Making the summary…</string>
     <string name="chat_summary_failed">The summary is not available on this phone now</string>
     <string name="share_title_many">Transcribe %1$d voice notes</string>
+    <string name="home_queue">Transcribing %1$d · %2$d in the queue</string>
 </resources>
