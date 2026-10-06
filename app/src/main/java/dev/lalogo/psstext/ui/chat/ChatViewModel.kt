@@ -16,6 +16,9 @@ import dev.lalogo.psstext.engine.offerFor
 import dev.lalogo.psstext.engine.phoneLanguage
 import dev.lalogo.psstext.models.DownloadState
 import dev.lalogo.psstext.models.ModelManager
+import dev.lalogo.psstext.search.Normalizer
+import dev.lalogo.psstext.search.Vocabulary
+import dev.lalogo.psstext.summary.Summarizer
 import dev.lalogo.psstext.translate.Translator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -45,7 +49,13 @@ data class ChatUiState(
     /** Models with a queued or running download. */
     val downloading: Set<String> = emptySet(),
     val translation: TranslationPrep = TranslationPrep.IDLE,
+    /** Languages that the on-device summary supports on this phone. */
+    val summaryLanguages: Set<String> = emptySet(),
+    /** Notes with a summary in progress. */
+    val summarizing: Set<Long> = emptySet(),
 )
+
+private data class SummaryState(val languages: Set<String> = emptySet(), val running: Set<Long> = emptySet())
 
 private data class Content(val chat: Chat?, val notes: List<NoteItem>, val chats: List<Chat>, val tags: List<Tag>)
 
@@ -57,9 +67,13 @@ class ChatViewModel(
     private val catalog: Catalog,
     private val models: ModelManager,
     private val translator: Translator,
-    db: AppDatabase,
+    private val summarizer: Summarizer,
+    private val vocabulary: Vocabulary,
+    private val db: AppDatabase,
 ) : ViewModel() {
     private val prep = MutableStateFlow(TranslationPrep.IDLE)
+    private val summaries = MutableStateFlow(SummaryState())
+    private val checkedLanguages = HashSet<String>()
 
     private val content: Flow<Content> = combine(
         chatId?.let(repo.chats::observe) ?: flowOf(null),
@@ -76,7 +90,7 @@ class ChatViewModel(
         modelNames = catalog.models.associate { it.id to it.name },
     )
 
-    val state: StateFlow<ChatUiState> = combine(content, db.models().observe(), models.observe(), prep) { c, installed, downloads, p ->
+    val state: StateFlow<ChatUiState> = combine(content, db.models().observe(), models.observe(), prep, summaries) { c, installed, downloads, p, sum ->
         val ids = installed.mapTo(HashSet()) { it.modelId }
         base.copy(
             loaded = true,
@@ -88,6 +102,8 @@ class ChatViewModel(
             offers = neededLanguages(c.notes).mapNotNull { lang -> offerFor(catalog.models, ids, lang)?.let { lang to it } }.toMap(),
             downloading = downloads.filterValues { it !is DownloadState.Failed }.keys,
             translation = p,
+            summaryLanguages = sum.languages,
+            summarizing = sum.running,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), base)
 
@@ -110,6 +126,39 @@ class ChatViewModel(
     fun restore(noteId: Long) = act { repo.restore(noteId) }
     fun transcribeSkipped(noteId: Long) = act { repo.transcribeSkipped(noteId) }
     fun download(modelId: String) = act { models.download(modelId, allowMetered = false) }
+
+    fun moveAll(ids: Set<Long>, toChatId: Long?) = act { ids.forEach { repo.move(it, toChatId) } }
+    fun setFavoriteAll(ids: Set<Long>, on: Boolean) = act { ids.forEach { repo.setFavorite(it, on) } }
+    fun addTagAll(ids: Set<Long>, name: String) = act { ids.forEach { repo.addTag(it, name) } }
+    fun removeTagAll(ids: Set<Long>, tagId: Long) = act { ids.forEach { repo.removeTag(it, tagId) } }
+    fun trashAll(ids: Set<Long>) = act { ids.forEach { repo.trash(it) } }
+    fun restoreAll(ids: Set<Long>) = act { ids.forEach { repo.restore(it) } }
+
+    /** Asks AICore once per language. The answer does not change while the screen is open. */
+    fun checkSummaryLanguages(languages: Set<String>) = act {
+        languages.filter(checkedLanguages::add).filter { summarizer.available(it) }.takeIf { it.isNotEmpty() }?.let { found ->
+            summaries.update { it.copy(languages = it.languages + found) }
+        }
+    }
+
+    /** Summary on request, for notes of any length. It can download the feature first. [onDone] gets false when no summary came. */
+    fun summarize(noteId: Long, onDone: (Boolean) -> Unit) = act {
+        val t = db.transcripts().get(noteId) ?: return@act
+        summaries.update { it.copy(running = it.running + noteId) }
+        val summary = try {
+            summarizer.summarize(t.text, t.language, download = true)
+        } finally {
+            summaries.update { it.copy(running = it.running - noteId) }
+        }
+        // Read the transcript again: an edit or a translation can come while the model runs.
+        val fresh = summary?.let { db.transcripts().get(noteId) }
+        if (summary != null && fresh != null) {
+            val norm = Normalizer.normalize(summary)
+            db.transcripts().upsert(fresh.copy(summary = summary, normSummary = norm))
+            vocabulary.add(norm)
+        }
+        onDone(summary != null && fresh != null)
+    }
 
     /** Play failed or the file is gone: keep the text, disable play. */
     fun fileMissing(noteId: Long) = act { repo.notes.setFileMissing(noteId, true) }
@@ -138,5 +187,5 @@ class ChatViewModel(
 }
 
 val chatModule = module {
-    viewModel { (chatId: Long?) -> ChatViewModel(chatId, get(), get(), get(), get(), get(), get()) }
+    viewModel { (chatId: Long?) -> ChatViewModel(chatId, get(), get(), get(), get(), get(), get(), get(), get()) }
 }

@@ -59,13 +59,19 @@ data class ModelsUiState(
     val filter: ModelFilter = ModelFilter(),
     val wifiOnly: Boolean = true,
     val confirmDelete: CatalogModel? = null,
+    /** Wi-Fi only is on and the phone has no Wi-Fi: ask before the download. */
+    val askMetered: CatalogModel? = null,
 )
 
 sealed interface ModelsAction {
     data class SetLanguage(val code: String?) : ModelsAction
     data class ToggleFlag(val flag: ModelFlag) : ModelsAction
     data class ToggleSize(val size: SizeBucket) : ModelsAction
-    data class Download(val id: String, val allowMetered: Boolean) : ModelsAction
+    data class Download(val id: String) : ModelsAction
+
+    /** D3 of docs/DOWNLOAD-FAILURES.md: true downloads on mobile data now, false waits for Wi-Fi. */
+    data class AnswerMetered(val allowMetered: Boolean) : ModelsAction
+    data object DismissMetered : ModelsAction
     data class Cancel(val id: String) : ModelsAction
     data class SetDefault(val id: String) : ModelsAction
     data class AskDelete(val id: String) : ModelsAction
@@ -81,14 +87,18 @@ class ModelsViewModel(
 ) : ViewModel() {
     private val filter = MutableStateFlow(ModelFilter())
     private val confirm = MutableStateFlow<CatalogModel?>(null)
+    private val metered = MutableStateFlow<CatalogModel?>(null)
     private val languages = catalog.models.flatMap { it.languages }.distinct().sortedBy(::languageName)
 
-    val state: StateFlow<ModelsUiState> = combine(filter, confirm, settings.settings, db.models().observe(), manager.observe()) { f, c, s, installed, downloads ->
+    private val dialogs = combine(confirm, metered) { c, m -> c to m }
+
+    val state: StateFlow<ModelsUiState> = combine(filter, dialogs, settings.settings, db.models().observe(), manager.observe()) { f, (c, m), s, installed, downloads ->
         val rows = installed.associateBy { it.modelId }
-        val cards = catalog.models.map { m ->
-            ModelCard(m, m.bundled || m.id in rows, rows[m.id]?.measuredRtf, m.id == s.defaultModelId, downloads[m.id])
+        val cards = catalog.models.map { model ->
+            ModelCard(model, model.bundled || model.id in rows, rows[model.id]?.measuredRtf, model.id == s.defaultModelId, downloads[model.id])
         }
-        ModelsUiState(cards.filter(f::matches), languages, f, s.wifiOnly, c)
+        // The default model is first. sortedByDescending is stable, so the catalog order stays for the others.
+        ModelsUiState(cards.filter(f::matches).sortedByDescending { it.isDefault }, languages, f, s.wifiOnly, c, m)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), ModelsUiState(languages = languages))
 
     fun onAction(action: ModelsAction) {
@@ -96,17 +106,37 @@ class ModelsViewModel(
             is ModelsAction.SetLanguage -> filter.update { it.copy(language = action.code) }
             is ModelsAction.ToggleFlag -> filter.update { it.copy(flags = it.flags.toggle(action.flag)) }
             is ModelsAction.ToggleSize -> filter.update { it.copy(sizes = it.sizes.toggle(action.size)) }
-            is ModelsAction.Download -> viewModelScope.launch { manager.download(action.id, action.allowMetered) }
+            is ModelsAction.Download -> download(action.id)
+            is ModelsAction.AnswerMetered -> answerMetered(action.allowMetered)
+            ModelsAction.DismissMetered -> metered.value = null
             is ModelsAction.Cancel -> manager.cancel(action.id)
             is ModelsAction.SetDefault -> viewModelScope.launch { settings.setDefaultModel(action.id) }
             is ModelsAction.AskDelete -> confirm.value = catalog.get(action.id)?.takeIf { !it.bundled }
-            ModelsAction.ConfirmDelete -> {
-                val model = confirm.value ?: return
-                confirm.value = null
-                viewModelScope.launch { manager.delete(model.id) }
-            }
+            ModelsAction.ConfirmDelete -> confirmDelete()
             ModelsAction.DismissDelete -> confirm.value = null
         }
+    }
+
+    private fun download(id: String) {
+        viewModelScope.launch {
+            if (!settings.current().wifiOnly || manager.isUnmetered()) {
+                manager.download(id, allowMetered = false)
+            } else {
+                metered.value = catalog.get(id)
+            }
+        }
+    }
+
+    private fun answerMetered(allowMetered: Boolean) {
+        val model = metered.value ?: return
+        metered.value = null
+        viewModelScope.launch { manager.download(model.id, allowMetered) }
+    }
+
+    private fun confirmDelete() {
+        val model = confirm.value ?: return
+        confirm.value = null
+        viewModelScope.launch { manager.delete(model.id) }
     }
 
     private companion object {

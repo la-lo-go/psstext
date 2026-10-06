@@ -36,7 +36,7 @@
     </plurals>
     <string name="models_bundled">Included in the app</string>
     <string name="models_installed">Installed</string>
-    <string name="models_default">Default model</string>
+    <string name="models_default">Default</string>
     <string name="models_download_size">Download: %1$s</string>
     <string name="models_ram">Memory: about %1$d MB</string>
     <string name="models_speed_faster">Speed on this phone: %1$s× faster than real time</string>
@@ -45,7 +45,10 @@
     <string name="models_speed_after">Speed on this phone: measured after the download</string>
     <string name="models_license">License: %1$s</string>
     <string name="models_download">Download</string>
-    <string name="models_download_metered">Download on mobile data</string>
+    <string name="models_metered_title">No Wi-Fi</string>
+    <string name="models_metered_body">Downloads use Wi-Fi only (Settings). Download %1$s with mobile data now?</string>
+    <string name="models_metered_confirm">Download now</string>
+    <string name="models_metered_wait">Wait for Wi-Fi</string>
     <string name="models_retry">Try again</string>
     <string name="models_cancel">Cancel</string>
     <string name="models_set_default">Set as default</string>

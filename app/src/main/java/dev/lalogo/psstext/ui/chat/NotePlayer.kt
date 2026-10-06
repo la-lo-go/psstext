@@ -2,7 +2,6 @@ package dev.lalogo.psstext.ui.chat
 
 import android.content.Context
 import android.media.MediaPlayer
-import android.net.Uri
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -13,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +27,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.core.net.toUri
@@ -39,24 +42,34 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 
 /**
- * Playback of one note. The MediaPlayer is made on the first play, so a long chat does not open every file.
- * [onFail] runs when the file cannot be opened: WhatsApp deleted it or the grant ended.
+ * The one player of a chat screen. Only one note plays at a time: a play or a seek on a different note releases the
+ * player of the previous note. The MediaPlayer is made on the first play, so a long chat does not open every file.
+ * [onFail] gets the note ID when the file cannot be opened: WhatsApp deleted it or the grant ended.
  */
 @Stable
-class NotePlayerState(private val context: Context, private val uri: Uri, private val onFail: () -> Unit) {
+class ChatPlayer(private val context: Context, private val onFail: (Long) -> Unit) {
+    var noteId by mutableStateOf<Long?>(null)
+        private set
     var playing by mutableStateOf(false)
         private set
     var positionMs by mutableLongStateOf(0L)
         private set
     private var player: MediaPlayer? = null
 
-    fun toggle() = if (playing) pause() else play()
+    fun isPlaying(id: Long) = playing && noteId == id
 
-    fun seekTo(ms: Long, play: Boolean) {
-        val p = player ?: open() ?: return
-        p.seekTo(ms.toInt())
+    fun positionOf(id: Long) = if (noteId == id) positionMs else 0L
+
+    fun toggle(note: VoiceNote) {
+        if (isPlaying(note.id)) pause() else playerFor(note)?.let(::start)
+    }
+
+    fun seekTo(note: VoiceNote, ms: Long, play: Boolean) {
+        val p = playerFor(note) ?: return
+        // The default mode seeks to the previous sync point. In Ogg Opus that can be far before the word that was tapped.
+        p.seekTo(ms, MediaPlayer.SEEK_CLOSEST)
         positionMs = ms
-        if (play && !playing) play()
+        if (play && !playing) start(p)
     }
 
     suspend fun track() {
@@ -69,11 +82,12 @@ class NotePlayerState(private val context: Context, private val uri: Uri, privat
     fun release() {
         player?.release()
         player = null
+        noteId = null
         playing = false
+        positionMs = 0
     }
 
-    private fun play() {
-        val p = player ?: open() ?: return
+    private fun start(p: MediaPlayer) {
         p.start()
         playing = true
     }
@@ -83,15 +97,17 @@ class NotePlayerState(private val context: Context, private val uri: Uri, privat
         playing = false
     }
 
-    private fun open(): MediaPlayer? {
+    private fun playerFor(note: VoiceNote): MediaPlayer? {
+        if (noteId == note.id) player?.let { return it }
+        release()
         val p = MediaPlayer()
         val ok = runCatching {
-            p.setDataSource(context, uri)
+            p.setDataSource(context, note.uri.toUri())
             p.prepare()
         }.isSuccess
         if (!ok) {
             p.release()
-            onFail()
+            onFail(note.id)
             return null
         }
         p.setOnCompletionListener {
@@ -100,23 +116,29 @@ class NotePlayerState(private val context: Context, private val uri: Uri, privat
             it.seekTo(0)
         }
         player = p
+        noteId = note.id
         return p
     }
 
     private companion object {
-        const val TICK_MS = 100L
+        const val TICK_MS = 50L
     }
 }
 
+/** A new [key] (a different chat in the two-pane layout) stops the playback of the previous chat. */
 @Composable
-fun rememberNotePlayer(uri: String, onFail: () -> Unit): NotePlayerState {
+fun rememberChatPlayer(key: Any?, onFail: (Long) -> Unit): ChatPlayer {
     val context = LocalContext.current.applicationContext
     val fail by rememberUpdatedState(onFail)
-    val state = remember(uri) { NotePlayerState(context, uri.toUri()) { fail() } }
-    DisposableEffect(state) { onDispose { state.release() } }
-    LaunchedEffect(state, state.playing) { state.track() }
-    return state
+    val player = remember(key) { ChatPlayer(context) { fail(it) } }
+    DisposableEffect(player) { onDispose { player.release() } }
+    LaunchedEffect(player, player.playing) { player.track() }
+    return player
 }
+
+/** Position of one note. It changes only for the note that plays, so the other bubbles do not recompose at each tick. */
+@Composable
+fun rememberPosition(player: ChatPlayer, noteId: Long): State<Long> = remember(player, noteId) { derivedStateOf { player.positionOf(noteId) } }
 
 private val wordsJson = Json { ignoreUnknownKeys = true }
 
@@ -124,12 +146,23 @@ private val wordsJson = Json { ignoreUnknownKeys = true }
 fun decodeWords(json: String?): List<TimedWord>? =
     json?.let { runCatching { wordsJson.decodeFromString<List<TimedWord>>(it) }.getOrNull() }?.takeIf { it.isNotEmpty() }
 
+/** The current word is the last word that starts at or before the position. Word times are seconds, the position is milliseconds. */
+fun currentWord(words: List<TimedWord>, positionMs: Long): Int =
+    if (positionMs <= 0) -1 else words.indexOfLast { (it.s * MS_PER_S).toLong() <= positionMs }
+
 /** The transcript as words. The current word is highlighted. A tap on a word plays from it. */
 @Composable
-fun WordText(words: List<TimedWord>, positionMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun WordText(
+    words: List<TimedWord>,
+    positionMs: Long,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+) {
     val style = highlightStyle()
     val seek by rememberUpdatedState(onSeek)
-    val current = if (positionMs > 0) words.indexOfLast { it.s * MS_PER_S <= positionMs } else -1
+    val current = currentWord(words, positionMs)
     val text = remember(words, current, style) {
         buildAnnotatedString {
             words.forEachIndexed { i, w ->
@@ -140,28 +173,30 @@ fun WordText(words: List<TimedWord>, positionMs: Long, onSeek: (Long) -> Unit, m
             }
         }
     }
-    Text(text, modifier, style = MaterialTheme.typography.bodyLarge)
+    Text(text, modifier, style = MaterialTheme.typography.bodyLarge, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = onTextLayout)
 }
 
 private const val MS_PER_S = 1000f
 
 /** Plain seek bar when the note has no word times. The words are the seek control otherwise (docs/PLAN.md 10). */
 @Composable
-fun PlayerBar(note: VoiceNote, player: NotePlayerState, hasWords: Boolean, modifier: Modifier = Modifier) {
+fun PlayerBar(note: VoiceNote, player: ChatPlayer, hasWords: Boolean, modifier: Modifier = Modifier) {
     val missing = note.fileMissing
+    val playing = player.isPlaying(note.id)
+    val position by rememberPosition(player, note.id)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = player::toggle, enabled = !missing, modifier = Modifier.testTag("play_${note.id}")) {
+        IconButton(onClick = { player.toggle(note) }, enabled = !missing, modifier = Modifier.testTag("play_${note.id}")) {
             Icon(
-                painterResource(if (player.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow),
-                stringResource(if (player.playing) R.string.chat_pause else R.string.chat_play),
+                painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow),
+                stringResource(if (playing) R.string.chat_pause else R.string.chat_play),
             )
         }
         when {
             missing -> Text(stringResource(R.string.chat_audio_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            hasWords -> Text("${duration(player.positionMs)} / ${duration(note.durationMs)}", style = MaterialTheme.typography.labelMedium)
+            hasWords -> Text("${duration(position)} / ${duration(note.durationMs)}", style = MaterialTheme.typography.labelMedium)
             else -> Slider(
-                value = player.positionMs.coerceAtMost(note.durationMs).toFloat(),
-                onValueChange = { player.seekTo(it.toLong(), play = false) },
+                value = position.coerceAtMost(note.durationMs).toFloat(),
+                onValueChange = { player.seekTo(note, it.toLong(), play = false) },
                 valueRange = 0f..note.durationMs.coerceAtLeast(1).toFloat(),
                 modifier = Modifier.weight(1f).testTag("seek_${note.id}"),
             )

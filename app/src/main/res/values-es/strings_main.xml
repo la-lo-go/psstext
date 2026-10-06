@@ -122,4 +122,14 @@
     <string name="chat_translation_preparing">Descargando los idiomas de traducción…</string>
     <string name="chat_translation_ready">La traducción está lista</string>
     <string name="chat_translation_failed">No se han descargado los idiomas de traducción</string>
+    <string name="chat_expand">Mostrar más</string>
+    <string name="chat_collapse">Mostrar menos</string>
+    <string name="chat_selected_count">%1$d seleccionadas</string>
+    <string name="chat_select_all">Seleccionar todo</string>
+    <string name="chat_select_close">Cerrar la selección</string>
+    <string name="chat_trashed_many">%1$d notas movidas a la papelera</string>
+    <string name="chat_action_summarize">Resumir</string>
+    <string name="chat_summarizing">Haciendo el resumen…</string>
+    <string name="chat_summary_failed">El resumen no está disponible ahora en este teléfono</string>
+    <string name="share_title_many">Transcribir %1$d notas de voz</string>
 </resources>

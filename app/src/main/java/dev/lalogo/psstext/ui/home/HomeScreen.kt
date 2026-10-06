@@ -119,7 +119,7 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { it?.let(vm::folderPicked) }
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::filePicked) }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), vm::filesPicked)
     val archived = stringResource(R.string.home_archived)
     val undo = stringResource(R.string.home_undo)
     val actions = RowActions(
@@ -141,7 +141,7 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
             ExtendedFloatingActionButton(
                 text = { Text(stringResource(R.string.home_transcribe_file)) },
                 icon = { Icon(painterResource(R.drawable.ic_file_open), null) },
-                onClick = { filePicker.launch(arrayOf("audio/*")) },
+                onClick = { filePicker.launch(arrayOf("audio/*", "application/ogg")) },
                 // The FAB node needs its own label: the merged text is not exposed on every API level (E2E-A11Y).
                 modifier = Modifier.testTag("transcribe_file").semantics { contentDescription = transcribeLabel },
             )
@@ -155,9 +155,9 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
             if (query.isBlank()) chatItems(state, selected, hasSelection, actions) else searchItems(state) { onNavigate(AppDestination.Chat(it.note.chatId, it.note.id)) }
         }
     }
-    state.pickUri?.let { uri ->
+    if (state.pickUris.isNotEmpty()) {
         SharePickChatSheet(
-            uri = uri,
+            uris = state.pickUris,
             onDone = {
                 vm.dismissPick()
                 onOpenChat(it)

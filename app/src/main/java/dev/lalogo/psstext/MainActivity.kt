@@ -47,7 +47,7 @@ import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
     private val settings: SettingsRepository by inject()
-    private var sharedUri by mutableStateOf<Uri?>(null)
+    private var sharedUris by mutableStateOf<List<Uri>>(emptyList())
     private var openNote by mutableStateOf<AppDestination.Chat?>(null)
     private var unlocked by mutableStateOf(false)
     private var lockOn = false
@@ -78,8 +78,8 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(openNote) { openNote?.let { open(backStack, it); openNote = null } }
             // UI Automator finds Compose test tags as resource IDs.
             Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) { AppNav(backStack) }
-            sharedUri?.let { uri ->
-                SharePickChatSheet(uri = uri, onDone = { chatId -> sharedUri = null; open(backStack, AppDestination.Chat(chatId)) }, onDismiss = { sharedUri = null })
+            if (sharedUris.isNotEmpty()) {
+                SharePickChatSheet(uris = sharedUris, onDone = { chatId -> sharedUris = emptyList(); open(backStack, AppDestination.Chat(chatId)) }, onDismiss = { sharedUris = emptyList() })
             }
         }
     }
@@ -103,14 +103,17 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         when (intent?.action) {
-            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                ?.takeIf { intent.type?.startsWith("audio/") == true || intent.type == "application/ogg" }?.let { sharedUri = it }
+            Intent.ACTION_SEND -> if (isAudio(intent)) IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { sharedUris = listOf(it) }
+            Intent.ACTION_SEND_MULTIPLE -> if (isAudio(intent)) IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                ?.filterNotNull()?.takeIf { it.isNotEmpty() }?.let { sharedUris = it }
             Notifier.ACTION_OPEN_NOTE -> openNote = AppDestination.Chat(
                 intent.getLongExtra(Notifier.EXTRA_CHAT, -1).takeIf { it >= 0 },
                 intent.getLongExtra(Notifier.EXTRA_NOTE, -1).takeIf { it >= 0 },
             )
         }
     }
+
+    private fun isAudio(intent: Intent) = intent.type?.startsWith("audio/") == true || intent.type == "application/ogg"
 
     private fun authenticate() {
         BiometricPrompt.Builder(this)

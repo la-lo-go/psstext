@@ -54,7 +54,7 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
-/** [picked] is set once the note exists. Its value is the chosen chat (null: "No chat"). */
+/** [picked] is set once all notes exist. Its value is the chosen chat (null: "No chat"). */
 data class ShareUiState(val chats: List<Chat> = emptyList(), val busy: Boolean = false, val picked: Picked? = null)
 
 data class Picked(val chatId: Long?)
@@ -66,12 +66,12 @@ class ShareViewModel(private val repo: NoteRepository) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShareUiState())
 
     /** A non-blank [newName] wins over [chatId]. The job runs in the ViewModel scope, so a closed sheet does not cancel it. */
-    fun pick(uri: Uri, chatId: Long?, newName: String?) {
+    fun pick(uris: List<Uri>, chatId: Long?, newName: String?) {
         if (progress.value.busy) return
         progress.update { it.copy(busy = true) }
         viewModelScope.launch {
             val target = newName?.takeIf { it.isNotBlank() }?.let { repo.createChat(it) } ?: chatId
-            repo.addShared(uri, target)
+            repo.addSharedAll(uris, target)
             progress.update { it.copy(busy = false, picked = Picked(target)) }
         }
     }
@@ -86,8 +86,8 @@ val shareModule = module {
 /** Share-in (docs/PLAN.md 6.7): the user picks a known chat, a new chat name, or "No chat". */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SharePickChatSheet(uri: Uri, onDone: (chatId: Long?) -> Unit, onDismiss: () -> Unit) {
-    val vm: ShareViewModel = koinViewModel(key = "share-$uri")
+fun SharePickChatSheet(uris: List<Uri>, onDone: (chatId: Long?) -> Unit, onDismiss: () -> Unit) {
+    val vm: ShareViewModel = koinViewModel(key = "share-${uris.hashCode()}")
     val state by vm.state.collectAsStateWithLifecycle()
     var name by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(state.picked) {
@@ -97,7 +97,7 @@ fun SharePickChatSheet(uri: Uri, onDone: (chatId: Long?) -> Unit, onDismiss: () 
         }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), modifier = Modifier.windowTestTags().testTag("share_sheet")) {
-        Text(stringResource(R.string.share_title), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
+        Text(if (uris.size > 1) stringResource(R.string.share_title_many, uris.size) else stringResource(R.string.share_title), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = name,
@@ -107,9 +107,9 @@ fun SharePickChatSheet(uri: Uri, onDone: (chatId: Long?) -> Unit, onDismiss: () 
                 singleLine = true,
                 enabled = !state.busy,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) vm.pick(uri, null, name) }),
+                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) vm.pick(uris, null, name) }),
             )
-            FilledTonalButton(onClick = { vm.pick(uri, null, name) }, enabled = name.isNotBlank() && !state.busy, modifier = Modifier.testTag("share_create")) {
+            FilledTonalButton(onClick = { vm.pick(uris, null, name) }, enabled = name.isNotBlank() && !state.busy, modifier = Modifier.testTag("share_create")) {
                 Text(stringResource(R.string.share_create))
             }
         }
@@ -120,7 +120,7 @@ fun SharePickChatSheet(uri: Uri, onDone: (chatId: Long?) -> Unit, onDismiss: () 
                     headlineContent = { Text(stringResource(R.string.no_chat)) },
                     supportingContent = { Text(stringResource(R.string.share_no_chat_hint)) },
                     leadingContent = { Icon(painterResource(R.drawable.ic_chat), null) },
-                    modifier = Modifier.clickable(enabled = !state.busy) { vm.pick(uri, null, null) }.testTag("share_no_chat"),
+                    modifier = Modifier.clickable(enabled = !state.busy) { vm.pick(uris, null, null) }.testTag("share_no_chat"),
                 )
                 HorizontalDivider()
             }
@@ -128,7 +128,7 @@ fun SharePickChatSheet(uri: Uri, onDone: (chatId: Long?) -> Unit, onDismiss: () 
                 ListItem(
                     headlineContent = { Text(chat.title) },
                     leadingContent = { ChatAvatar(chat.title, chat.avatarPath, isGroup = chat.isGroup) },
-                    modifier = Modifier.clickable(enabled = !state.busy) { vm.pick(uri, chat.id, null) }.testTag("share_chat_${chat.title}"),
+                    modifier = Modifier.clickable(enabled = !state.busy) { vm.pick(uris, chat.id, null) }.testTag("share_chat_${chat.title}"),
                 )
             }
         }

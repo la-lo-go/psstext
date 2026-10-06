@@ -1,6 +1,8 @@
 package dev.lalogo.psstext.models
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -49,6 +51,12 @@ class ModelManager(
             .addTag(TAG_PREFIX + id)
             .build()
         work.enqueueUniqueWork(uniqueName(id), if (allowMetered) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, request)
+    }
+
+    /** Same test as the `UNMETERED` constraint of WorkManager, so a download that passes it does not wait. */
+    fun isUnmetered(): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
     }
 
     fun cancel(id: String) {

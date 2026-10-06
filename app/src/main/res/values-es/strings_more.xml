@@ -37,7 +37,7 @@
     </plurals>
     <string name="models_bundled">Incluido en la app</string>
     <string name="models_installed">Instalado</string>
-    <string name="models_default">Modelo predeterminado</string>
+    <string name="models_default">Predeterminado</string>
     <string name="models_download_size">Descarga: %1$s</string>
     <string name="models_ram">Memoria: unos %1$d MB</string>
     <string name="models_speed_faster">Velocidad en este teléfono: %1$s× más rápido que el tiempo real</string>
@@ -46,7 +46,10 @@
     <string name="models_speed_after">Velocidad en este teléfono: se mide después de la descarga</string>
     <string name="models_license">Licencia: %1$s</string>
     <string name="models_download">Descargar</string>
-    <string name="models_download_metered">Descargar con datos móviles</string>
+    <string name="models_metered_title">Sin wifi</string>
+    <string name="models_metered_body">Las descargas usan solo wifi (Ajustes). ¿Descargar %1$s con datos móviles ahora?</string>
+    <string name="models_metered_confirm">Descargar ahora</string>
+    <string name="models_metered_wait">Esperar al wifi</string>
     <string name="models_retry">Reintentar</string>
     <string name="models_cancel">Cancelar</string>
     <string name="models_set_default">Usar como predeterminado</string>

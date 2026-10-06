@@ -46,7 +46,7 @@ data class HomeUiState(
     val unassignedActions: Int = 0,
     val needsGrant: Boolean = false,
     val found: Found? = null,
-    val pickUri: Uri? = null,
+    val pickUris: List<Uri> = emptyList(),
 ) {
     val searching: Boolean get() = query.isNotBlank() && found?.query != query
 }
@@ -64,7 +64,7 @@ class HomeViewModel(
     private val search: SearchEngine,
 ) : ViewModel() {
     private val queryFlow = MutableStateFlow("")
-    private val pick = MutableStateFlow<Uri?>(null)
+    private val pick = MutableStateFlow<List<Uri>>(emptyList())
 
     /** The text field reads this flow directly: the combined state comes one dispatch later. */
     val query: StateFlow<String> = queryFlow.asStateFlow()
@@ -91,7 +91,7 @@ class HomeViewModel(
             needsGrant = c.needsGrant,
             query = q,
             found = f.takeIf { q.isNotBlank() },
-            pickUri = p,
+            pickUris = p,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -121,13 +121,14 @@ class HomeViewModel(
     }
 
     /** Best effort: some providers give no persistable grant. The note then keeps the URI until the grant ends. */
-    fun filePicked(uri: Uri) {
-        runCatching { app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        pick.value = uri
+    fun filesPicked(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        uris.forEach { runCatching { app.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+        pick.value = uris
     }
 
     fun dismissPick() {
-        pick.value = null
+        pick.value = emptyList()
     }
 
     private companion object {

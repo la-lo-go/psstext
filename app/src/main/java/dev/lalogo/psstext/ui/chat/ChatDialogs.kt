@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.db.Chat
-import dev.lalogo.psstext.data.db.NoteItem
 import dev.lalogo.psstext.data.db.Tag
 import dev.lalogo.psstext.engine.CatalogModel
 import dev.lalogo.psstext.ui.components.SectionHeader
@@ -73,10 +72,10 @@ fun EditDialog(text: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     )
 }
 
+/** [mine] holds the tags that the note has. For several notes, the tags that all of them have. */
 @Composable
-fun TagsDialog(item: NoteItem, tags: List<Tag>, onAdd: (String) -> Unit, onRemove: (Long) -> Unit, onDismiss: () -> Unit) {
+fun TagsDialog(mine: Set<Long>, tags: List<Tag>, onAdd: (String) -> Unit, onRemove: (Long) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
-    val mine = item.tags.mapTo(HashSet()) { it.id }
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.windowTestTags(),

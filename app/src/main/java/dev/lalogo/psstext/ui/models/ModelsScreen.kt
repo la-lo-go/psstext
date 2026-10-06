@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
@@ -70,6 +71,7 @@ fun ModelsScreen(onBack: () -> Unit) {
         }
     }
     state.confirmDelete?.let { DeleteDialog(it, vm::onAction) }
+    state.askMetered?.let { MeteredDialog(it, vm::onAction) }
 }
 
 @Composable
@@ -121,7 +123,8 @@ private fun LanguageChip(languages: List<String>, selected: String?, onSelect: (
 
 @Composable
 private fun ModelCardView(card: ModelCard, wifiOnly: Boolean, onAction: (ModelsAction) -> Unit) {
-    ElevatedCard(Modifier.fillMaxWidth().testTag("model_${card.model.id}")) {
+    val colors = if (card.isDefault) CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.elevatedCardColors()
+    ElevatedCard(Modifier.fillMaxWidth().testTag("model_${card.model.id}"), colors = colors) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CardHeader(card)
             ModelTags(card.model)
@@ -135,6 +138,7 @@ private fun ModelCardView(card: ModelCard, wifiOnly: Boolean, onAction: (ModelsA
 private fun CardHeader(card: ModelCard) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(card.model.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        if (card.isDefault) DefaultBadge(card.model.id)
         if (card.installed) {
             Icon(
                 painterResource(R.drawable.ic_check_circle),
@@ -144,11 +148,18 @@ private fun CardHeader(card: ModelCard) {
             )
         }
     }
-    val marks = listOfNotNull(
-        stringResource(R.string.models_bundled).takeIf { card.model.bundled },
-        stringResource(R.string.models_default).takeIf { card.isDefault },
-    )
-    if (marks.isNotEmpty()) Text(marks.joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    if (card.model.bundled) Text(stringResource(R.string.models_bundled), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun DefaultBadge(id: String) {
+    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("default_badge_$id")) {
+        Text(
+            stringResource(R.string.models_default),
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -205,10 +216,10 @@ private fun CardActions(card: ModelCard, wifiOnly: Boolean, onAction: (ModelsAct
     val d = card.download
     when {
         d is DownloadState.Running -> RunningRow(card.model, d, onAction)
-        d is DownloadState.Queued -> QueuedRow(card.model, wifiOnly, onAction)
+        d is DownloadState.Queued -> QueuedRow(card.model.id, wifiOnly, onAction)
         // An old failed job can stay in WorkManager after a later success. The installed row wins.
         card.installed -> InstalledRow(card, onAction)
-        else -> DownloadRow(card.model, (d as? DownloadState.Failed)?.code, wifiOnly, onAction)
+        else -> DownloadRow(card.model, (d as? DownloadState.Failed)?.code, onAction)
     }
 }
 
@@ -233,12 +244,15 @@ private fun RunningRow(model: CatalogModel, d: DownloadState.Running, onAction: 
 }
 
 @Composable
-private fun QueuedRow(model: CatalogModel, wifiOnly: Boolean, onAction: (ModelsAction) -> Unit) {
-    WavyProgress(progress = null, modifier = Modifier.fillMaxWidth().testTag("progress_${model.id}"))
-    Text(stringResource(if (wifiOnly) R.string.models_waiting_wifi else R.string.models_waiting_network), style = MaterialTheme.typography.bodySmall)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (wifiOnly) MeteredButton(model.id, onAction)
-        TextButton(onClick = { onAction(ModelsAction.Cancel(model.id)) }, modifier = Modifier.testTag("cancel_${model.id}")) {
+private fun QueuedRow(id: String, wifiOnly: Boolean, onAction: (ModelsAction) -> Unit) {
+    WavyProgress(progress = null, modifier = Modifier.fillMaxWidth().testTag("progress_$id"))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(if (wifiOnly) R.string.models_waiting_wifi else R.string.models_waiting_network),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { onAction(ModelsAction.Cancel(id)) }, modifier = Modifier.testTag("cancel_$id")) {
             Text(stringResource(R.string.models_cancel))
         }
     }
@@ -263,28 +277,39 @@ private fun InstalledRow(card: ModelCard, onAction: (ModelsAction) -> Unit) {
 }
 
 @Composable
-private fun DownloadRow(model: CatalogModel, error: String?, wifiOnly: Boolean, onAction: (ModelsAction) -> Unit) {
+private fun DownloadRow(model: CatalogModel, error: String?, onAction: (ModelsAction) -> Unit) {
     error?.let {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(painterResource(R.drawable.ic_error), null, tint = MaterialTheme.colorScheme.error)
             Text(downloadErrorText(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { onAction(ModelsAction.Download(model.id, allowMetered = false)) }, modifier = Modifier.testTag("download_${model.id}")) {
-            Icon(painterResource(R.drawable.ic_download), null, Modifier.size(18.dp))
-            Text(stringResource(if (error == null) R.string.models_download else R.string.models_retry), Modifier.padding(start = 8.dp))
-        }
-        if (wifiOnly) MeteredButton(model.id, onAction)
+    Button(onClick = { onAction(ModelsAction.Download(model.id)) }, modifier = Modifier.testTag("download_${model.id}")) {
+        Icon(painterResource(R.drawable.ic_download), null, Modifier.size(18.dp))
+        Text(stringResource(if (error == null) R.string.models_download else R.string.models_retry), Modifier.padding(start = 8.dp))
     }
 }
 
-/** D3 of docs/DOWNLOAD-FAILURES.md: one download on mobile data replaces the job that waits for Wi-Fi. */
+/** D2 and D3 of docs/DOWNLOAD-FAILURES.md: the user picks mobile data now, or a job that waits for Wi-Fi. */
 @Composable
-private fun MeteredButton(id: String, onAction: (ModelsAction) -> Unit) {
-    TextButton(onClick = { onAction(ModelsAction.Download(id, allowMetered = true)) }, modifier = Modifier.testTag("use_mobile_data_$id")) {
-        Text(stringResource(R.string.models_download_metered))
-    }
+private fun MeteredDialog(model: CatalogModel, onAction: (ModelsAction) -> Unit) {
+    val size = Formatter.formatShortFileSize(LocalContext.current, model.downloadBytes)
+    AlertDialog(
+        onDismissRequest = { onAction(ModelsAction.DismissMetered) },
+        modifier = DialogTags,
+        title = { Text(stringResource(R.string.models_metered_title)) },
+        text = { Text(stringResource(R.string.models_metered_body, size)) },
+        confirmButton = {
+            TextButton(onClick = { onAction(ModelsAction.AnswerMetered(allowMetered = true)) }, modifier = Modifier.testTag("confirm_metered")) {
+                Text(stringResource(R.string.models_metered_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onAction(ModelsAction.AnswerMetered(allowMetered = false)) }, modifier = Modifier.testTag("wait_wifi")) {
+                Text(stringResource(R.string.models_metered_wait))
+            }
+        },
+    )
 }
 
 @Composable

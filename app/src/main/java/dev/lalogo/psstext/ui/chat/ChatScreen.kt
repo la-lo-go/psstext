@@ -4,9 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,18 +52,26 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lalogo.psstext.R
@@ -72,6 +84,7 @@ import dev.lalogo.psstext.ui.components.ChatAvatar
 import dev.lalogo.psstext.ui.components.EmptyState
 import dev.lalogo.psstext.ui.components.NoteStatusChip
 import dev.lalogo.psstext.ui.components.PsstextSnackbarHost
+import dev.lalogo.psstext.ui.components.WavyProgress
 import dev.lalogo.psstext.ui.components.duration
 import dev.lalogo.psstext.ui.components.fullTime
 import dev.lalogo.psstext.ui.components.languageName
@@ -100,8 +113,22 @@ private val detailLabels = mapOf(
     "no_notification" to R.string.chat_detail_no_notification,
 )
 
-/** Callbacks of one note that need the screen: dialogs and the snackbar. */
-private class NoteHost(val vm: ChatViewModel, val dialog: (DialogKind, Long) -> Unit, val delete: (Long) -> Unit)
+/** Callbacks of one note that need the screen: dialogs, the snackbar, the shared player and the selection. */
+private class NoteHost(
+    val vm: ChatViewModel,
+    val player: ChatPlayer,
+    val selected: Set<Long>,
+    val dialog: (DialogKind, Long) -> Unit,
+    val delete: (Long) -> Unit,
+    val toggleSelect: (Long) -> Unit,
+    val summarize: (Long) -> Unit,
+) {
+    val selecting get() = selected.isNotEmpty()
+}
+
+private enum class SelectAction { CLOSE, ALL, FAVORITE, TAG, MOVE, DELETE, COPY }
+
+private enum class BulkDialog { TAGS, MOVE }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,36 +138,76 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
+    val context = LocalContext.current
+    val player = rememberChatPlayer(chatId) { vm.fileMissing(it) }
     var dialog by remember { mutableStateOf<NoteDialog?>(null) }
+    var bulk by remember { mutableStateOf<BulkDialog?>(null) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var selection by rememberSaveable(chatId) { mutableStateOf(emptySet<Long>()) }
+    // Notes that leave the list (moved or deleted elsewhere) leave the selection. The order is the list order.
+    val chosen = remember(selection, state.notes) { state.notes.mapNotNullTo(LinkedHashSet()) { it.note.id.takeIf(selection::contains) } }
+    val chosenItems = state.notes.filter { it.note.id in chosen }
     val trashed = stringResource(R.string.chat_trashed)
     val undo = stringResource(R.string.chat_undo)
+    val summaryFailed = stringResource(R.string.chat_summary_failed)
+    val trashWithUndo: (Set<Long>, String) -> Unit = { ids, message ->
+        vm.trashAll(ids)
+        scope.launch {
+            if (snackbar.showSnackbar(message, undo, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) vm.restoreAll(ids)
+        }
+    }
     val host = NoteHost(
         vm = vm,
+        player = player,
+        selected = chosen,
         dialog = { kind, id -> dialog = NoteDialog(kind, id) },
-        delete = { id ->
-            vm.trash(id)
-            scope.launch {
-                if (snackbar.showSnackbar(trashed, undo, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) vm.restore(id)
-            }
-        },
+        delete = { id -> trashWithUndo(setOf(id), trashed) },
+        toggleSelect = { id -> selection = if (id in chosen) chosen - id else chosen + id },
+        summarize = { id -> vm.summarize(id) { ok -> if (!ok) scope.launch { snackbar.showSnackbar(summaryFailed) } } },
     )
+    val onSelectAction: (SelectAction) -> Unit = { action ->
+        when (action) {
+            SelectAction.CLOSE -> selection = emptySet()
+            SelectAction.ALL -> selection = state.notes.mapTo(LinkedHashSet()) { it.note.id }
+            SelectAction.TAG -> bulk = BulkDialog.TAGS
+            SelectAction.MOVE -> bulk = BulkDialog.MOVE
+            SelectAction.FAVORITE -> {
+                vm.setFavoriteAll(chosen, !chosenItems.all { it.note.favorite })
+                selection = emptySet()
+            }
+            SelectAction.DELETE -> {
+                trashWithUndo(chosen, context.getString(R.string.chat_trashed_many, chosen.size))
+                selection = emptySet()
+            }
+            SelectAction.COPY -> {
+                copy(context, chosenItems.mapNotNull { it.transcript?.let { t -> t.translation ?: t.text } }.joinToString("\n\n"))
+                selection = emptySet()
+            }
+        }
+    }
+    val languages = remember(state.notes) { state.notes.mapNotNullTo(HashSet()) { it.transcript?.language } }
+    LaunchedEffect(languages) { vm.checkSummaryLanguages(languages) }
+    BackHandler(enabled = chosen.isNotEmpty()) { selection = emptySet() }
     ScrollOnLoad(state, focusNoteId, list)
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { ChatTitle(state, chatId) },
-                navigationIcon = {
-                    if (showBack) IconButton(onClick = onBack, modifier = Modifier.testTag("back")) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) }
-                },
-                actions = {
-                    if (state.chat != null) {
-                        IconButton(onClick = { settingsOpen = true }, modifier = Modifier.testTag("chat_settings")) {
-                            Icon(painterResource(R.drawable.ic_tune), stringResource(R.string.chat_settings))
+            if (chosen.isNotEmpty()) {
+                SelectionBar(chosen.size, chosenItems.all { it.note.favorite }, onSelectAction)
+            } else {
+                TopAppBar(
+                    title = { ChatTitle(state, chatId) },
+                    navigationIcon = {
+                        if (showBack) IconButton(onClick = onBack, modifier = Modifier.testTag("back")) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) }
+                    },
+                    actions = {
+                        if (state.chat != null) {
+                            IconButton(onClick = { settingsOpen = true }, modifier = Modifier.testTag("chat_settings")) {
+                                Icon(painterResource(R.drawable.ic_tune), stringResource(R.string.chat_settings))
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            }
         },
         snackbarHost = { PsstextSnackbarHost(snackbar) },
     ) { padding ->
@@ -158,6 +225,48 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
     }
     state.chat?.takeIf { settingsOpen }?.let { ChatSettingsSheet(it, state, vm) { settingsOpen = false } }
     dialog?.let { d -> state.notes.firstOrNull { it.note.id == d.noteId }?.let { NoteDialogs(d.kind, it, state, vm) { dialog = null } } }
+    bulk?.let { kind ->
+        val close = {
+            bulk = null
+            selection = emptySet()
+        }
+        when (kind) {
+            BulkDialog.TAGS -> {
+                val common = chosenItems.map { item -> item.tags.map { it.id }.toSet() }.reduceOrNull { a, b -> a intersect b }.orEmpty()
+                TagsDialog(common, state.tags, { vm.addTagAll(chosen, it) }, { vm.removeTagAll(chosen, it) }, close)
+            }
+            BulkDialog.MOVE -> MoveDialog(state.chats, chatId, { vm.moveAll(chosen, it); close() }, close)
+        }
+    }
+}
+
+/** Contextual top bar of the selection mode. The title is only the count, so that all the actions fit on a phone. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionBar(count: Int, allFavorite: Boolean, onAction: (SelectAction) -> Unit) {
+    val label = stringResource(R.string.chat_selected_count, count)
+    TopAppBar(
+        modifier = Modifier.testTag("select_bar"),
+        title = { Text("$count", Modifier.semantics { contentDescription = label }) },
+        navigationIcon = { BarAction("select_close", R.string.chat_select_close, R.drawable.ic_close) { onAction(SelectAction.CLOSE) } },
+        actions = {
+            BarAction("select_all", R.string.chat_select_all, R.drawable.ic_done_all) { onAction(SelectAction.ALL) }
+            BarAction("select_copy", R.string.chat_action_copy, R.drawable.ic_content_copy) { onAction(SelectAction.COPY) }
+            BarAction(
+                "select_favorite",
+                if (allFavorite) R.string.chat_action_unfavorite else R.string.chat_action_favorite,
+                if (allFavorite) R.drawable.ic_star_filled else R.drawable.ic_star,
+            ) { onAction(SelectAction.FAVORITE) }
+            BarAction("select_tag", R.string.chat_action_tags, R.drawable.ic_label) { onAction(SelectAction.TAG) }
+            BarAction("select_move", R.string.chat_action_move, R.drawable.ic_drive_file_move) { onAction(SelectAction.MOVE) }
+            BarAction("select_delete", R.string.chat_action_delete, R.drawable.ic_delete) { onAction(SelectAction.DELETE) }
+        },
+    )
+}
+
+@Composable
+private fun BarAction(tag: String, @StringRes label: Int, @DrawableRes icon: Int, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.testTag(tag)) { Icon(painterResource(icon), stringResource(label)) }
 }
 
 /** Scrolls once per focus to the focused note, else to the newest note. A new note scrolls into view when the list is at the end. */
@@ -190,10 +299,38 @@ private fun ChatTitle(state: ChatUiState, chatId: Long?) {
 private fun NoteDialogs(kind: DialogKind, item: NoteItem, state: ChatUiState, vm: ChatViewModel, onDismiss: () -> Unit) {
     val id = item.note.id
     when (kind) {
-        DialogKind.TAGS -> TagsDialog(item, state.tags, { vm.addTag(id, it) }, { vm.removeTag(id, it) }, onDismiss)
+        DialogKind.TAGS -> TagsDialog(item.tags.map { it.id }.toSet(), state.tags, { vm.addTag(id, it) }, { vm.removeTag(id, it) }, onDismiss)
         DialogKind.EDIT -> EditDialog(item.transcript?.text.orEmpty(), { vm.edit(id, it); onDismiss() }, onDismiss)
         DialogKind.RETRANSCRIBE -> RetranscribeDialog(state.models, state.languages, { model, lang -> vm.retranscribe(id, model, lang); onDismiss() }, onDismiss)
         DialogKind.MOVE -> MoveDialog(state.chats, item.note.chatId, { vm.move(id, it); onDismiss() }, onDismiss)
+    }
+}
+
+/**
+ * A long press selects the note. In the selection mode a tap toggles it. The Initial pass sees the touch before the word
+ * links, the buttons and the text of the bubble, and the consumed events stop them, so a selection gesture does not also seek or play.
+ */
+private fun Modifier.selectGestures(selecting: Boolean, onToggle: () -> Unit) = pointerInput(selecting) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (selecting) {
+            waitForUpOrCancellation(PointerEventPass.Initial)?.let {
+                it.consume()
+                onToggle()
+            }
+            return@awaitEachGesture
+        }
+        var held = true
+        withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            waitForUpOrCancellation(PointerEventPass.Initial)
+            held = false
+        }
+        if (!held) return@awaitEachGesture
+        onToggle()
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            event.changes.forEach { it.consume() }
+        } while (event.changes.any { it.pressed })
     }
 }
 
@@ -202,14 +339,20 @@ private fun NoteDialogs(kind: DialogKind, item: NoteItem, state: ChatUiState, vm
 private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
     val note = item.note
     val t = item.transcript
-    val player = rememberNotePlayer(note.uri) { host.vm.fileMissing(note.id) }
     val words = remember(t?.wordsJson, t?.edited) { decodeWords(t?.wordsJson).takeIf { t?.edited == false } }
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val selected = note.id in host.selected
+    val toggle by rememberUpdatedState {
+        if (!host.selecting) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        host.toggleSelect(note.id)
+    }
     val copyLabel = stringResource(R.string.chat_action_copy)
     val favoriteLabel = stringResource(if (note.favorite) R.string.chat_action_unfavorite else R.string.chat_action_favorite)
     val deleteLabel = stringResource(R.string.chat_action_delete)
     // The note menu actions also exist as TalkBack custom actions (docs/PLAN.md section 10).
     val a11y = Modifier.semantics {
+        this.selected = selected
         customActions = listOfNotNull(
             t?.let { tr -> CustomAccessibilityAction(copyLabel) { copy(context, tr.translation ?: tr.text); true } },
             CustomAccessibilityAction(favoriteLabel) { host.vm.setFavorite(note.id, !note.favorite); true },
@@ -218,16 +361,18 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
     }
     Box(Modifier.fillMaxWidth()) {
         Surface(
-            modifier = Modifier.widthIn(max = 560.dp).testTag("note_${note.id}").then(a11y),
+            modifier = Modifier.widthIn(max = 560.dp).testTag("note_${note.id}").then(a11y).selectGestures(host.selecting) { toggle() },
             shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                NoteHeader(item, state.chat?.isGroup == true, host)
+                val canSummarize = t != null && t.language in state.summaryLanguages && note.id !in state.summarizing
+                NoteHeader(item, state.chat?.isGroup == true, host, canSummarize)
                 if (note.attribution == Attribution.UNCONFIRMED) ConfirmBanner(note.id, state.chat?.title ?: stringResource(R.string.no_chat), host)
                 StatusAction(note, state, host)
                 Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    NoteText(item, words, player)
+                    NoteText(item, words, host.player)
+                    if (note.id in state.summarizing) Summarizing(note.id)
                     t?.summary?.let { Summary(note.id, it) }
                     if (note.usedFallbackModel && t != null) {
                         Text(stringResource(R.string.chat_used_model, state.modelNames[t.modelId] ?: t.modelId), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -238,14 +383,14 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
                         }
                     }
                 }
-                PlayerBar(note, player, hasWords = words != null)
+                PlayerBar(note, host.player, hasWords = words != null)
             }
         }
     }
 }
 
 @Composable
-private fun NoteHeader(item: NoteItem, isGroup: Boolean, host: NoteHost) {
+private fun NoteHeader(item: NoteItem, isGroup: Boolean, host: NoteHost, canSummarize: Boolean) {
     val note = item.note
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -257,12 +402,16 @@ private fun NoteHeader(item: NoteItem, isGroup: Boolean, host: NoteHost) {
                 if (note.favorite) Icon(painterResource(R.drawable.ic_star_filled), stringResource(R.string.chat_favorite), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
             }
         }
-        NoteMenu(item, host)
+        if (host.selecting) {
+            Checkbox(checked = note.id in host.selected, onCheckedChange = null, modifier = Modifier.padding(14.dp).testTag("select_note_${note.id}"))
+        } else {
+            NoteMenu(item, host, canSummarize)
+        }
     }
 }
 
 @Composable
-private fun NoteMenu(item: NoteItem, host: NoteHost) {
+private fun NoteMenu(item: NoteItem, host: NoteHost, canSummarize: Boolean) {
     val note = item.note
     val t = item.transcript
     val text = t?.let { it.translation ?: it.text }
@@ -282,6 +431,7 @@ private fun NoteMenu(item: NoteItem, host: NoteHost) {
             val favorite = if (note.favorite) R.string.chat_action_unfavorite else R.string.chat_action_favorite
             MenuItem("action_favorite", favorite, if (note.favorite) R.drawable.ic_star_filled else R.drawable.ic_star) { pick { host.vm.setFavorite(note.id, !note.favorite) } }
             MenuItem("action_tags", R.string.chat_action_tags, R.drawable.ic_label) { pick { host.dialog(DialogKind.TAGS, note.id) } }
+            if (canSummarize) MenuItem("action_summarize", R.string.chat_action_summarize, R.drawable.ic_auto_awesome) { pick { host.summarize(note.id) } }
             if (t != null) MenuItem("action_edit", R.string.chat_action_edit, R.drawable.ic_edit) { pick { host.dialog(DialogKind.EDIT, note.id) } }
             if (t?.previousText != null) MenuItem("action_undo_edit", R.string.chat_action_undo_edit, R.drawable.ic_undo) { pick { host.vm.undoEdit(note.id) } }
             MenuItem("action_retranscribe", R.string.chat_action_retranscribe, R.drawable.ic_refresh) { pick { host.dialog(DialogKind.RETRANSCRIBE, note.id) } }
@@ -354,15 +504,20 @@ private fun detailText(note: VoiceNote): String? = when (note.status) {
 
 /** Translation first, the original folded below it (docs/PLAN.md 3). With word times, the original is the seek control. */
 @Composable
-private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: NotePlayerState) {
+private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer) {
     val t = item.transcript ?: return
-    val id = item.note.id
+    val note = item.note
+    val id = note.id
+    val bodyLarge = MaterialTheme.typography.bodyLarge
     val original = @Composable {
-        val tag = Modifier.testTag("note_text_$id")
-        if (words != null) {
-            WordText(words, player.positionMs, { player.seekTo(it, play = true) }, tag)
-        } else {
-            SelectionContainer { Text(t.text, tag, style = MaterialTheme.typography.bodyLarge) }
+        Collapsible("note_expand_$id", expandOn = words != null && player.isPlaying(id)) { lines, onLayout ->
+            val tag = Modifier.testTag("note_text_$id")
+            if (words != null) {
+                val position by rememberPosition(player, id)
+                WordText(words, position, { player.seekTo(note, it, play = true) }, tag, lines, onLayout)
+            } else {
+                Text(t.text, tag, style = bodyLarge, maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = onLayout)
+            }
         }
     }
     val translation = t.translation
@@ -371,7 +526,9 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: NotePlayer
         return
     }
     var open by rememberSaveable(id) { mutableStateOf(false) }
-    SelectionContainer { Text(translation, Modifier.testTag("note_translation_$id"), style = MaterialTheme.typography.bodyLarge) }
+    Collapsible("translation_expand_$id") { lines, onLayout ->
+        Text(translation, Modifier.testTag("note_translation_$id"), style = bodyLarge, maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = onLayout)
+    }
     TextButton(onClick = { open = !open }, modifier = Modifier.testTag("note_original_$id")) {
         Icon(painterResource(R.drawable.ic_translate), null, Modifier.size(18.dp))
         Spacer(Modifier.size(8.dp))
@@ -385,6 +542,39 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: NotePlayer
         )
     }
     AnimatedVisibility(open) { original() }
+}
+
+/**
+ * Text of at most [COLLAPSED_LINES] lines with an expand button when it does not fit. [expandOn] opens it:
+ * while the note plays, the highlighted word must stay visible. The text is plain (no SelectionContainer),
+ * because a long press on the bubble selects the note.
+ */
+@Composable
+private fun Collapsible(tag: String, expandOn: Boolean = false, text: @Composable (Int, (TextLayoutResult) -> Unit) -> Unit) {
+    var open by rememberSaveable(tag) { mutableStateOf(false) }
+    var cut by remember(tag) { mutableStateOf(false) }
+    LaunchedEffect(expandOn) { if (expandOn) open = true }
+    Column {
+        text(if (open) Int.MAX_VALUE else COLLAPSED_LINES) { cut = it.hasVisualOverflow }
+        if (open || cut) {
+            IconButton(onClick = { open = !open }, modifier = Modifier.align(Alignment.End).testTag(tag)) {
+                Icon(
+                    painterResource(if (open) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
+                    stringResource(if (open) R.string.chat_collapse else R.string.chat_expand),
+                )
+            }
+        }
+    }
+}
+
+private const val COLLAPSED_LINES = 6
+
+@Composable
+private fun Summarizing(noteId: Long) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.chat_summarizing), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        WavyProgress(null, Modifier.fillMaxWidth().testTag("summarizing_$noteId"))
+    }
 }
 
 @Composable
