@@ -1,0 +1,88 @@
+package dev.lalogo.psstext.data
+
+import android.content.Context
+import android.net.Uri
+import androidx.room.withTransaction
+import dev.lalogo.psstext.audio.AudioDecoder
+import dev.lalogo.psstext.data.db.AppDatabase
+import dev.lalogo.psstext.data.db.Attribution
+import dev.lalogo.psstext.data.db.Chat
+import dev.lalogo.psstext.data.db.NoteStatus
+import dev.lalogo.psstext.data.db.NoteTag
+import dev.lalogo.psstext.data.db.Tag
+import dev.lalogo.psstext.data.db.VoiceNote
+import dev.lalogo.psstext.search.Normalizer
+import dev.lalogo.psstext.search.Vocabulary
+import dev.lalogo.psstext.work.TranscribeScheduler
+import java.util.UUID
+
+/** User actions on chats and notes. Screens call this; jobs write through the DAOs. */
+class NoteRepository(private val context: Context, private val db: AppDatabase, private val vocabulary: Vocabulary) {
+    val chats get() = db.chats()
+    val notes get() = db.notes()
+    val tags get() = db.tags()
+
+    /** Share-in (docs/PLAN.md 6.7): a note from a shared URI, transcribed now. [chatId] null means "No chat". */
+    suspend fun addShared(uri: Uri, chatId: Long?): Long {
+        val duration = AudioDecoder.durationMs(context, uri) ?: 0L
+        val note = VoiceNote(
+            chatId = chatId, sender = null, documentId = "share:" + UUID.randomUUID(), uri = uri.toString(),
+            receivedAt = System.currentTimeMillis(), durationMs = duration, status = NoteStatus.QUEUED, attribution = Attribution.MANUAL,
+        )
+        val id = db.notes().insert(note)
+        TranscribeScheduler.enqueue(context, id, expedited = true)
+        return id
+    }
+
+    /** A chat the user names. Key "manual:<title>" keeps it apart from WhatsApp chats. */
+    suspend fun createChat(title: String): Long {
+        val clean = title.trim()
+        db.chats().find(Sources.SHARE, "manual:$clean")?.let { return it.id }
+        return db.chats().insert(Chat(source = Sources.SHARE, key = "manual:$clean", title = clean))
+    }
+
+    suspend fun updateChat(chat: Chat) = db.chats().update(chat)
+
+    suspend fun confirm(noteId: Long) {
+        val note = db.notes().get(noteId) ?: return
+        db.notes().setChat(noteId, note.chatId, Attribution.MANUAL)
+    }
+
+    suspend fun move(noteId: Long, chatId: Long?) = db.notes().setChat(noteId, chatId, Attribution.MANUAL)
+
+    suspend fun trash(noteId: Long) = db.notes().setTrashed(noteId, System.currentTimeMillis())
+    suspend fun restore(noteId: Long) = db.notes().setTrashed(noteId, null)
+    suspend fun emptyTrash() = db.notes().emptyTrash()
+    suspend fun setFavorite(noteId: Long, on: Boolean) = db.notes().setFavorite(noteId, on)
+
+    /** Edit keeps one undo level in previousText. The FTS triggers update the index. */
+    suspend fun editText(noteId: Long, text: String) = db.withTransaction {
+        val t = db.transcripts().get(noteId) ?: return@withTransaction
+        val norm = Normalizer.normalize(text)
+        db.transcripts().upsert(t.copy(text = text, normText = norm, edited = true, previousText = t.text))
+        vocabulary.add(norm)
+    }
+
+    suspend fun undoEdit(noteId: Long) = db.withTransaction {
+        val t = db.transcripts().get(noteId) ?: return@withTransaction
+        val previous = t.previousText ?: return@withTransaction
+        db.transcripts().upsert(t.copy(text = previous, normText = Normalizer.normalize(previous), previousText = null, edited = false))
+    }
+
+    fun retranscribe(noteId: Long, modelId: String?, language: String?) {
+        TranscribeScheduler.enqueue(context, noteId, expedited = true, modelId = modelId, language = language)
+    }
+
+    suspend fun transcribeSkipped(noteId: Long) {
+        db.notes().setStatus(noteId, NoteStatus.QUEUED)
+        TranscribeScheduler.enqueue(context, noteId, expedited = true)
+    }
+
+    suspend fun addTag(noteId: Long, name: String) {
+        val clean = name.trim().ifEmpty { return }
+        val tag = db.tags().find(clean) ?: Tag(id = db.tags().insert(Tag(name = clean)), name = clean)
+        db.tags().tag(NoteTag(noteId, tag.id))
+    }
+
+    suspend fun removeTag(noteId: Long, tagId: Long) = db.tags().untag(noteId, tagId)
+}

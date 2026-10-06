@@ -1,0 +1,148 @@
+package dev.lalogo.psstext.data.db
+
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Fts4
+import androidx.room.Index
+import androidx.room.Junction
+import androidx.room.PrimaryKey
+import androidx.room.Relation
+
+enum class NoteStatus { QUEUED, RUNNING, DONE, FAILED, NEEDS_MODEL, SKIPPED }
+
+enum class Attribution { CONFIRMED, UNCONFIRMED, MANUAL }
+
+/** One chat of one source app. [key] is the WhatsApp shortcut ID (stable across renames) or the title when no ID exists. */
+@Entity(tableName = "chat", indices = [Index(value = ["source", "key"], unique = true)])
+data class Chat(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val source: String,
+    val key: String,
+    val title: String,
+    val isGroup: Boolean = false,
+    val avatarPath: String? = null,
+    val pinned: Boolean = false,
+    val archived: Boolean = false,
+    val autoOn: Boolean = true,
+    val muted: Boolean = false,
+    val languageLock: String? = null,
+    val modelLock: String? = null,
+    val translateOn: Boolean = false,
+)
+
+/**
+ * One voice note. The app never copies the audio: [uri] points to the WhatsApp file or the shared content.
+ * [documentId] is the SAF document ID (or a share key) and makes the scan idempotent.
+ * [detail] holds the needed language for NEEDS_MODEL and the failure kind for FAILED.
+ */
+@Entity(
+    tableName = "note",
+    indices = [Index("chatId"), Index(value = ["documentId"], unique = true), Index("receivedAt")],
+    foreignKeys = [ForeignKey(entity = Chat::class, parentColumns = ["id"], childColumns = ["chatId"], onDelete = ForeignKey.SET_NULL)],
+)
+data class VoiceNote(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val chatId: Long?,
+    val sender: String?,
+    val documentId: String,
+    val uri: String,
+    val receivedAt: Long,
+    val durationMs: Long,
+    val status: NoteStatus,
+    val attribution: Attribution,
+    val favorite: Boolean = false,
+    val trashedAt: Long? = null,
+    val fileMissing: Boolean = false,
+    val detail: String? = null,
+    val usedFallbackModel: Boolean = false,
+)
+
+/** Text of one note. The norm* columns hold the search form (see search/Normalizer.kt) and feed [TranscriptFts]. */
+@Entity(
+    tableName = "transcript",
+    foreignKeys = [ForeignKey(entity = VoiceNote::class, parentColumns = ["id"], childColumns = ["noteId"], onDelete = ForeignKey.CASCADE)],
+)
+data class Transcript(
+    @PrimaryKey val noteId: Long,
+    val text: String,
+    val normText: String,
+    val language: String?,
+    val modelId: String,
+    val wordsJson: String?,
+    val edited: Boolean = false,
+    val translation: String? = null,
+    val normTranslation: String? = null,
+    val translationLanguage: String? = null,
+    val summary: String? = null,
+    val normSummary: String? = null,
+    val processingMs: Long,
+    val createdAt: Long,
+    val previousText: String? = null,
+)
+
+/** External-content FTS4 table. Room keeps it in sync with triggers. The rowid is the note ID. */
+@Fts4(contentEntity = Transcript::class)
+@Entity(tableName = "transcript_fts")
+data class TranscriptFts(val normText: String, val normTranslation: String?, val normSummary: String?)
+
+/** Vocabulary of normalized words, for "Similar results". [phonetic] is the Spanish phonetic key. */
+@Entity(tableName = "word", indices = [Index("phonetic")])
+data class Word(@PrimaryKey val word: String, val phonetic: String)
+
+@Entity(tableName = "trigram", primaryKeys = ["tri", "word"], indices = [Index("word")])
+data class Trigram(val tri: String, val word: String)
+
+@Entity(tableName = "tag", indices = [Index(value = ["name"], unique = true)])
+data class Tag(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String)
+
+@Entity(
+    tableName = "note_tag",
+    primaryKeys = ["noteId", "tagId"],
+    indices = [Index("tagId")],
+    foreignKeys = [
+        ForeignKey(entity = VoiceNote::class, parentColumns = ["id"], childColumns = ["noteId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = Tag::class, parentColumns = ["id"], childColumns = ["tagId"], onDelete = ForeignKey.CASCADE),
+    ],
+)
+data class NoteTag(val noteId: Long, val tagId: Long)
+
+/**
+ * Data of one voice-note message from a WhatsApp notification. Privacy: no message text is stored.
+ * [messageTime] is the message time from MessagingStyle. It removes duplicates when WhatsApp posts the same message again.
+ * [postedAt] is the time the app saw the message first. Attribution compares it with the file time.
+ */
+@Entity(tableName = "hint", indices = [Index(value = ["source", "chatKey", "messageTime", "sender"], unique = true), Index("postedAt")])
+data class NotificationHint(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val source: String,
+    val chatKey: String,
+    val chatTitle: String,
+    val isGroup: Boolean,
+    val sender: String?,
+    val postedAt: Long,
+    val messageTime: Long,
+    val durationMs: Long?,
+    val avatarPath: String?,
+    val usedByNoteId: Long? = null,
+)
+
+@Entity(tableName = "installed_model")
+data class InstalledModel(@PrimaryKey val modelId: String, val bytes: Long, val measuredRtf: Double?, val installedAt: Long)
+
+data class NoteItem(
+    @Embedded val note: VoiceNote,
+    @Relation(parentColumn = "id", entityColumn = "noteId") val transcript: Transcript?,
+    @Relation(parentColumn = "id", entityColumn = "id", associateBy = Junction(NoteTag::class, parentColumn = "noteId", entityColumn = "tagId"))
+    val tags: List<Tag>,
+)
+
+data class ChatSummary(
+    @Embedded val chat: Chat,
+    val lastAt: Long?,
+    val lastText: String?,
+    val noteCount: Int,
+    val actionCount: Int,
+)
+
+data class ChatCount(val title: String?, val notes: Int, val durationMs: Long)
