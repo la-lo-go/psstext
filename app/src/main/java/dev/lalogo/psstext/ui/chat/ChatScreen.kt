@@ -620,9 +620,8 @@ private fun NoteStatusBlock(item: NoteItem, state: ChatUiState, host: NoteHost) 
 @Composable
 private fun NoteCorner(item: NoteItem, host: NoteHost, canSummarize: Boolean) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-        // Centered on the first text line. The end padding puts its right edge on the right edge of the time chip of the
-        // player, which has the same padding inside its pill.
-        Box(Modifier.offset(y = (-6).dp).padding(end = 8.dp)) {
+        // Centered on the first text line. Its right edge is the right edge of the player pill under it.
+        Box(Modifier.offset(y = (-6).dp)) {
             if (host.selecting) {
                 Checkbox(checked = item.note.id in host.selected, onCheckedChange = null, modifier = Modifier.size(32.dp).testTag("select_note_${item.note.id}"))
             } else {
