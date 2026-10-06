@@ -209,12 +209,29 @@ fun decodeWords(json: String?): List<TimedWord>? =
 fun currentWord(words: List<TimedWord>, positionMs: Long): Int =
     if (positionMs <= 0) -1 else words.indexOfLast { (it.s * MS_PER_S).toLong() <= positionMs }
 
-/** Start offset of each word in the text of [WordText]: each word is trimmed and ends with one space. */
-fun wordStarts(words: List<TimedWord>): List<Int> = words.runningFold(0) { at, w -> at + w.w.trim().length + 1 }.dropLast(1)
+/**
+ * Where each timed word is in the transcript [text]: its start offset, or -1 when the word is not found. The words are
+ * matched in order. The list of timed words can be shorter than the transcript (the engine gives times for part of
+ * it), so the screen always draws the transcript and uses the words only for the times.
+ */
+fun alignWords(text: String, words: List<TimedWord>): List<IntRange?> {
+    var cursor = 0
+    return words.map { w ->
+        val word = w.w.trim()
+        val at = if (word.isEmpty()) -1 else text.indexOf(word, cursor, ignoreCase = true)
+        if (at < 0) {
+            null
+        } else {
+            cursor = at + word.length
+            at until cursor
+        }
+    }
+}
 
-/** The transcript as words. The current word and the hits of [find] are highlighted. A tap on a word plays from it. */
+/** The transcript. The current word and the hits of [find] are highlighted. A tap on a word plays from it. */
 @Composable
 fun WordText(
+    text: String,
     words: List<TimedWord>,
     positionMs: Long,
     onSeek: (Long) -> Unit,
@@ -228,24 +245,22 @@ fun WordText(
     val current = currentWord(words, positionMs)
     // One plain text and one tap handler. A link for each word made Compose build a path for each word on every frame,
     // and long chats stopped the main thread (ANR on a Galaxy S24 Ultra).
-    val starts = remember(words) { wordStarts(words) }
-    val text = remember(words, current, style, find) {
+    val ranges = remember(text, words) { alignWords(text, words) }
+    val annotated = remember(text, ranges, current, style, find) {
         buildAnnotatedString {
-            words.forEachIndexed { i, w ->
-                if (i == current) withStyle(style) { append(w.w.trim()) } else append(w.w.trim())
-                append(' ')
-            }
-            find?.let { q -> SearchEngine.highlights(words.joinToString("") { it.w.trim() + ' ' }, q).forEach { addStyle(style, it.first, it.last + 1) } }
+            append(text)
+            ranges.getOrNull(current)?.let { addStyle(style, it.first, it.last + 1) }
+            find?.let { q -> SearchEngine.highlights(text, q).forEach { addStyle(style, it.first, it.last + 1) } }
         }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val gapped = rememberFirstLineGap(text, firstLineGap, MaterialTheme.typography.bodyLarge)
+    val gapped = rememberFirstLineGap(annotated, firstLineGap, MaterialTheme.typography.bodyLarge)
     Text(
         gapped.text,
-        modifier.pointerInput(words) {
+        modifier.pointerInput(text, words) {
             detectTapGestures { point ->
                 val offset = layout?.getOffsetForPosition(point) ?: return@detectTapGestures
-                val i = starts.indexOfLast { it <= offset }
+                val i = ranges.indexOfLast { it != null && it.first <= offset }
                 if (i >= 0) seek((words[i].s * MS_PER_S).toLong())
             }
         },
@@ -275,10 +290,13 @@ private fun AnnotatedString.breakFirstLine(measurer: TextMeasurer, style: TextSt
     val first = measurer.measure(this, style, constraints = Constraints(maxWidth = maxWidth))
     val end = first.getLineEnd(0)
     if (first.lineCount < 2 || end < 1 || text[end - 1] != ' ') return this
+    // Inside the builder, "length" is the length of the text built so far, not of this text.
+    val source = this
+    val total = length
     return buildAnnotatedString {
-        append(subSequence(0, end - 1))
+        append(source.subSequence(0, end - 1))
         append('\n')
-        append(subSequence(end, length))
+        append(source.subSequence(end, total))
     }
 }
 

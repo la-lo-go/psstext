@@ -53,6 +53,8 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.TextField
@@ -551,7 +553,7 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
                 StatusAction(note, state, host)
                 // The menu button floats in the top-right corner. The first line of the text stops before it and the
                 // other lines use the full width, under the button.
-                Box {
+                Box(Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         NoteText(item, words, host.player, host.find, MENU_GAP)
                         if (note.id in state.summarizing) Summarizing(note.id)
@@ -565,11 +567,14 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
                             }
                         }
                     }
-                    Box(Modifier.align(Alignment.TopEnd).offset(y = (-4).dp)) {
-                        if (host.selecting) {
-                            Checkbox(checked = note.id in host.selected, onCheckedChange = null, modifier = Modifier.testTag("select_note_${note.id}"))
-                        } else {
-                            NoteMenu(item, host, canSummarize)
+                    // The buttons keep their drawn size: the 48 dp touch minimum would make the first row taller than the text.
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                        Box(Modifier.align(Alignment.TopEnd).offset(y = (-4).dp)) {
+                            if (host.selecting) {
+                                Checkbox(checked = note.id in host.selected, onCheckedChange = null, modifier = Modifier.size(32.dp).testTag("select_note_${note.id}"))
+                            } else {
+                                NoteMenu(item, host, canSummarize)
+                            }
                         }
                     }
                 }
@@ -719,14 +724,14 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer
     val bodyLarge = MaterialTheme.typography.bodyLarge
     val searching = find != null
     val original = @Composable { firstGap: Dp ->
-        val starts = remember(words) { words?.let(::wordStarts) }
+        val starts = remember(t.text, words) { words?.let { alignWords(t.text, it) } }
         // Changes once for each word, not at each tick of the player.
-        val focus by remember(words, player, id) { derivedStateOf { words?.let { starts?.getOrNull(currentWord(it, player.positionOf(id))) } ?: -1 } }
+        val focus by remember(words, player, id) { derivedStateOf { words?.let { starts?.getOrNull(currentWord(it, player.positionOf(id)))?.first } ?: -1 } }
         Collapsible("note_expand_$id", force = searching, focus = focus) { onLayout ->
             val tag = Modifier.testTag("note_text_$id")
             if (words != null) {
                 val position by rememberPosition(player, id)
-                WordText(words, position, { player.seekTo(note, it, play = true) }, tag, find, firstGap, onLayout)
+                WordText(t.text, words, position, { player.seekTo(note, it, play = true) }, tag, find, firstGap, onLayout)
             } else {
                 GapText(found(t.text, find), firstGap, tag, bodyLarge, onLayout)
             }
