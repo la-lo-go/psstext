@@ -31,4 +31,26 @@ The spike used no throwaway app. Items 5, 7 and 8 use the real code and the E2E 
 
 ## 3. Device and emulator runs
 
-Filled in by the E2E runs (`e2e-artifacts/`).
+The E2E runs write their artifacts to `e2e-artifacts/` (not committed). Results on 2026-10-06:
+
+| Item | Result |
+|---|---|
+| 5. Opus decode on API 31 | Go. E2E-SHARE and E2E-BATTERY pass on `psstext_api31`: `MediaExtractor` and `MediaCodec` decode Ogg Opus. |
+| 7. Whistle through JNI | Go. Whistle runs on both emulators through ARM translation. |
+| 8. ML Kit Translation offline | See E2E-TRANSLATE. |
+
+E2E-WER on `psstext_api36` (FLEURS corpus, `e2e/baseline.json`). The emulator runs arm64 code through ARM translation, so the RTF values are much higher than on a phone. Measure the phone RTF with the speed test in the app (Models screen).
+
+| Model | Language | Clips | Mean WER | Mean RTF (emulator) |
+|---|---|---|---|---|
+| Whistle | es | 5 | 0.072 | 0.33 |
+| Whistle | en | 4 | 0.257 | 0.21 |
+| Whistle | de | 3 | 0.226 | 0.27 |
+| Whistle | fr | 3 | 0.139 | 0.39 |
+| Whistle | it | 2 | 0.063 | 0.29 |
+| Canary 180M Flash | es | 5 | 0.019 | 3.22 |
+| Canary 180M Flash | en | 4 | 0.224 | 2.09 |
+| Canary 180M Flash | de | 3 | 0.048 | 2.53 |
+| Canary 180M Flash | fr | 3 | 0.100 | 3.29 |
+
+The English WER is high for both models because the references write numbers and names in a different form. The value is a regression baseline, not an absolute quality measure.
