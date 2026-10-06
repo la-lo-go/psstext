@@ -75,7 +75,7 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
     }
 
     private suspend fun known(note: VoiceNote): Pair<Long, Boolean> {
-        db.notes().setTrashed(note.id, null)
+        db.notes().restore(note.id, System.currentTimeMillis())
         return note.id to false
     }
 
@@ -155,7 +155,7 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
         db.notes().activeIds(chatId).also { db.notes().trashAll(chatId, System.currentTimeMillis()) }
 
     // Chunks stay below the SQLite limit of bound variables.
-    suspend fun restoreAll(noteIds: List<Long>) = noteIds.chunked(SQL_CHUNK).forEach { db.notes().restoreAll(it) }
+    suspend fun restoreAll(noteIds: List<Long>) = System.currentTimeMillis().let { now -> noteIds.chunked(SQL_CHUNK).forEach { db.notes().restoreAll(it, now) } }
 
     suspend fun confirm(noteId: Long) {
         val note = db.notes().get(noteId) ?: return
@@ -165,7 +165,7 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
     suspend fun move(noteId: Long, chatId: Long?) = db.notes().setChat(noteId, chatId, Attribution.MANUAL)
 
     suspend fun trash(noteId: Long) = db.notes().setTrashed(noteId, System.currentTimeMillis())
-    suspend fun restore(noteId: Long) = db.notes().setTrashed(noteId, null)
+    suspend fun restore(noteId: Long) = db.notes().restore(noteId, System.currentTimeMillis())
     suspend fun emptyTrash() = db.notes().emptyTrash()
 
     /**

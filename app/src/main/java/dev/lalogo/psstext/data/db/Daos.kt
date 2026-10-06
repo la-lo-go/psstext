@@ -156,8 +156,12 @@ interface NoteDao {
     @Query("UPDATE note SET trashedAt = :at WHERE chatId IS :chatId AND trashedAt IS NULL")
     suspend fun trashAll(chatId: Long?, at: Long)
 
-    @Query("UPDATE note SET trashedAt = NULL WHERE id IN (:ids)")
-    suspend fun restoreAll(ids: List<Long>)
+    /** A restored note starts a new age, so automatic delete does not move it back at once (docs/RETENTION-FAILURES.md R4). */
+    @Query("UPDATE note SET trashedAt = NULL, addedAt = :now WHERE id IN (:ids)")
+    suspend fun restoreAll(ids: List<Long>, now: Long)
+
+    @Query("UPDATE note SET trashedAt = NULL, addedAt = :now WHERE id = :id")
+    suspend fun restore(id: Long, now: Long)
 
     @Query("UPDATE note SET status = :status, detail = :detail WHERE id = :id")
     suspend fun setStatus(id: Long, status: NoteStatus, detail: String? = null)
@@ -176,6 +180,20 @@ interface NoteDao {
 
     @Query("DELETE FROM note WHERE trashedAt IS NOT NULL")
     suspend fun emptyTrash()
+
+    /** Notes that automatic delete moves to the Trash: not favorite, not waiting for a transcript, older than [cutoff] (R1 to R3). */
+    @Query("UPDATE note SET trashedAt = :now WHERE trashedAt IS NULL AND favorite = 0 AND status NOT IN ('QUEUED', 'RUNNING') AND MAX(receivedAt, addedAt) < :cutoff")
+    suspend fun trashOlderThan(cutoff: Long, now: Long): Int
+
+    @Query("SELECT COUNT(*) FROM note WHERE trashedAt IS NULL AND favorite = 0 AND status NOT IN ('QUEUED', 'RUNNING') AND MAX(receivedAt, addedAt) < :cutoff")
+    suspend fun countOlderThan(cutoff: Long): Int
+
+    /** Notes that stayed in the Trash since before [before] go for good (R7). */
+    @Query("DELETE FROM note WHERE trashedAt IS NOT NULL AND trashedAt < :before")
+    suspend fun purgeTrashBefore(before: Long): Int
+
+    @Query("SELECT COUNT(*) FROM note WHERE trashedAt IS NOT NULL AND trashedAt < :before")
+    suspend fun countTrashBefore(before: Long): Int
 
     @Query("SELECT id FROM note WHERE status IN ('QUEUED', 'RUNNING') AND trashedAt IS NULL")
     suspend fun pendingIds(): List<Long>

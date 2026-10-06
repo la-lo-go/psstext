@@ -23,6 +23,8 @@ import dev.lalogo.psstext.data.db.AppDatabase
 import dev.lalogo.psstext.engine.Catalog
 import dev.lalogo.psstext.engine.CatalogModel
 import dev.lalogo.psstext.engine.phoneLanguage
+import dev.lalogo.psstext.retention.Retention
+import dev.lalogo.psstext.retention.RetentionPreview
 import dev.lalogo.psstext.ui.onboarding.Access
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -56,7 +58,11 @@ data class SettingsUiState(
     val canLock: Boolean = false,
     val busy: Boolean = false,
     val message: SettingsMessage? = null,
+    val pendingDelete: PendingDelete? = null,
 )
+
+/** The rule "Delete old notes" waits for a confirmation, with what it would change now (docs/RETENTION-FAILURES.md R6). */
+data class PendingDelete(val days: Int, val preview: RetentionPreview)
 
 sealed interface SettingsAction {
     /** Changes of one stored setting. */
@@ -87,9 +93,18 @@ sealed interface SettingsAction {
     data object DeleteAll : Data
     data object Refresh : Data
     data object MessageShown : Data
+    data class AskAutoDelete(val days: Int) : Data
+    data object ConfirmAutoDelete : Data
+    data object CancelAutoDelete : Data
 }
 
-private data class LocalState(val listenerGranted: Boolean = false, val canLock: Boolean = false, val busy: Boolean = false, val message: SettingsMessage? = null)
+private data class LocalState(
+    val listenerGranted: Boolean = false,
+    val canLock: Boolean = false,
+    val busy: Boolean = false,
+    val message: SettingsMessage? = null,
+    val pendingDelete: PendingDelete? = null,
+)
 
 class SettingsViewModel(
     private val context: Context,
@@ -97,7 +112,7 @@ class SettingsViewModel(
     private val backup: BackupManager,
     private val repo: NoteRepository,
     catalog: Catalog,
-    db: AppDatabase,
+    private val db: AppDatabase,
 ) : ViewModel() {
     private val local = MutableStateFlow(LocalState())
     // Languages of the bundled model and the phone language come first: they are the likely choices.
@@ -117,6 +132,7 @@ class SettingsViewModel(
             canLock = l.canLock,
             busy = l.busy,
             message = l.message,
+            pendingDelete = l.pendingDelete,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), SettingsUiState())
 
@@ -167,7 +183,23 @@ class SettingsViewModel(
             }
             SettingsAction.Refresh -> local.update { it.copy(listenerGranted = Access.listenerGranted(context), canLock = canLock()) }
             SettingsAction.MessageShown -> local.update { it.copy(message = null) }
+            is SettingsAction.AskAutoDelete -> viewModelScope.launch { askAutoDelete(action.days) }
+            SettingsAction.ConfirmAutoDelete -> viewModelScope.launch { local.value.pendingDelete?.let { applyAutoDelete(it.days) } }
+            SettingsAction.CancelAutoDelete -> local.update { it.copy(pendingDelete = null) }
         }
+    }
+
+    /** A change that would move notes needs a confirmation. Off, and a rule with nothing to change now, apply at once (R6). */
+    private suspend fun askAutoDelete(days: Int) {
+        val preview = if (days > 0) Retention.preview(db, days, System.currentTimeMillis()) else null
+        if (preview == null || preview.isEmpty) applyAutoDelete(days) else local.update { it.copy(pendingDelete = PendingDelete(days, preview)) }
+    }
+
+    private suspend fun applyAutoDelete(days: Int) {
+        settings.setAutoDeleteDays(days)
+        Retention.apply(context, days)
+        if (days > 0) Retention.runNow(context)
+        local.update { it.copy(pendingDelete = null) }
     }
 
     /** A new folder replaces the old grant. Release the old permission: the system keeps a limited number of them. */

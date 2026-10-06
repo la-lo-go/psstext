@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -44,11 +45,15 @@ data class AppSettings(
     val appLock: Boolean = false,
     val notifyText: NotifyText = NotifyText.FULL,
     val playbackSpeed: Float = 1f,
+    val autoDeleteDays: Int = 0,
     val appearance: Appearance = Appearance(),
     val grants: Map<String, SourceGrant> = emptyMap(),
 )
 
 const val BUNDLED_MODEL_ID = "whistle"
+
+/** The values of "Delete old notes" in days. 0 is off (docs/RETENTION-FAILURES.md). */
+val AUTO_DELETE_DAYS = listOf(0, 30, 90, 180, 365)
 
 private val Context.store by preferencesDataStore("settings")
 
@@ -63,6 +68,7 @@ class SettingsRepository(private val context: Context) {
         val appLock = booleanPreferencesKey("app_lock")
         val notifyText = stringPreferencesKey("notify_text")
         val playbackSpeed = floatPreferencesKey("playback_speed")
+        val autoDeleteDays = intPreferencesKey("auto_delete_days")
         val theme = stringPreferencesKey("theme")
         val dynamicColor = booleanPreferencesKey("dynamic_color")
         val accent = longPreferencesKey("accent")
@@ -86,6 +92,7 @@ class SettingsRepository(private val context: Context) {
         appLock = p[Keys.appLock] ?: false,
         notifyText = p[Keys.notifyText]?.let { runCatching { NotifyText.valueOf(it) }.getOrNull() } ?: NotifyText.FULL,
         playbackSpeed = p[Keys.playbackSpeed] ?: 1f,
+        autoDeleteDays = p[Keys.autoDeleteDays] ?: 0,
         appearance = readAppearance(p),
         grants = Sources.all.mapNotNull { s -> p[Keys.grantUri(s.id)]?.let { s.id to SourceGrant(it, p[Keys.grantSince(s.id)] ?: 0L) } }.toMap(),
     )
@@ -107,6 +114,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAppLock(on: Boolean) = context.store.edit { it[Keys.appLock] = on }
     suspend fun setNotifyText(mode: NotifyText) = context.store.edit { it[Keys.notifyText] = mode.name }
     suspend fun setPlaybackSpeed(speed: Float) = context.store.edit { it[Keys.playbackSpeed] = speed }
+    suspend fun setAutoDeleteDays(days: Int) = context.store.edit { it[Keys.autoDeleteDays] = days }
     suspend fun setTheme(mode: ThemeMode) = context.store.edit { it[Keys.theme] = mode.name }
     suspend fun setDynamicColor(on: Boolean) = context.store.edit { it[Keys.dynamicColor] = on }
     suspend fun setAccent(argb: Long?) = context.store.edit { p -> argb?.let { p[Keys.accent] = it } ?: p.remove(Keys.accent) }

@@ -7,5 +7,12 @@
                 <action android:name="dev.lalogo.psstext.debug.BENCHMARK" />
             </intent-filter>
         </receiver>
+        <!-- Debug only: the E2E harness ages notes and runs workers (docs/RETENTION-FAILURES.md). -->
+        <receiver android:name=".debug.TestHooks" android:exported="true">
+            <intent-filter>
+                <action android:name="dev.lalogo.psstext.debug.SQL" />
+                <action android:name="dev.lalogo.psstext.debug.RETENTION" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

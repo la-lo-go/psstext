@@ -200,4 +200,21 @@
     <string name="settings_notify_start">Inicio</string>
     <string name="settings_notify_full">Texto completo</string>
     <string name="settings_notify_locked">El bloqueo de la app oculta el texto de las notificaciones</string>
+    <string name="settings_auto_delete">Borrar notas antiguas</string>
+    <string name="auto_delete_off">Desactivado</string>
+    <string name="auto_delete_30">A los 30 días</string>
+    <string name="auto_delete_90">A los 3 meses</string>
+    <string name="auto_delete_180">A los 6 meses</string>
+    <string name="auto_delete_365">Al año</string>
+    <string name="auto_delete_title">¿Borrar notas antiguas?</string>
+    <plurals name="auto_delete_to_trash">
+        <item quantity="one">%d nota más antigua que el límite pasa a la papelera ahora.</item>
+        <item quantity="other">%d notas más antiguas que el límite pasan a la papelera ahora.</item>
+    </plurals>
+    <plurals name="auto_delete_to_delete">
+        <item quantity="one">%d nota que lleva más de 30 días en la papelera se borra para siempre.</item>
+        <item quantity="other">%d notas que llevan más de 30 días en la papelera se borran para siempre.</item>
+    </plurals>
+    <string name="auto_delete_rule">Los favoritos se quedan. Una nota está 30 días en la papelera y después se borra para siempre.</string>
+    <string name="auto_delete_confirm">Activar</string>
 </resources>

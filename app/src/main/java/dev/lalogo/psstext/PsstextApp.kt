@@ -10,6 +10,7 @@ import dev.lalogo.psstext.engine.EngineHost
 import dev.lalogo.psstext.ingest.ScanScheduler
 import dev.lalogo.psstext.models.ModelManager
 import dev.lalogo.psstext.notify.Notifier
+import dev.lalogo.psstext.retention.Retention
 import dev.lalogo.psstext.work.TranscribeScheduler
 import dev.lalogo.psstext.work.Transcriber
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,13 @@ class PsstextApp : Application() {
         scope.launch {
             get<Transcriber>().recover()
             if (get<SettingsRepository>().current().onboardingDone) get<ModelManager>().ensureBundledMeasured(get<EngineHost>())
+        }
+        // docs/RETENTION-FAILURES.md R8, R15: register the daily work again and run once at the start.
+        scope.launch {
+            get<SettingsRepository>().current().autoDeleteDays.takeIf { it > 0 }?.let {
+                Retention.apply(this@PsstextApp, it)
+                Retention.runNow(this@PsstextApp)
+            }
         }
         // docs/PLAN.md 6.2 step 6: a scan each time the app comes to the front finds notes of missed notifications.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

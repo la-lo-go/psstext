@@ -65,6 +65,9 @@ data class VoiceNote(
     val fileMissing: Boolean = false,
     val detail: String? = null,
     val usedFallbackModel: Boolean = false,
+    // The time the note came into the app. Automatic delete counts the age from the later of this and [receivedAt]
+    // (docs/RETENTION-FAILURES.md R3). The AutoMigration 3 -> 4 adds a NOT NULL column and needs a SQL default.
+    @ColumnInfo(defaultValue = "0") val addedAt: Long = System.currentTimeMillis(),
 )
 
 /** Text of one note. The norm* columns hold the search form (see search/Normalizer.kt) and feed [TranscriptFts]. */

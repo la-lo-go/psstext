@@ -196,4 +196,21 @@
     <string name="settings_notify_start">Start</string>
     <string name="settings_notify_full">Full text</string>
     <string name="settings_notify_locked">App lock hides the text in notifications</string>
+    <string name="settings_auto_delete">Delete old notes</string>
+    <string name="auto_delete_off">Off</string>
+    <string name="auto_delete_30">After 30 days</string>
+    <string name="auto_delete_90">After 3 months</string>
+    <string name="auto_delete_180">After 6 months</string>
+    <string name="auto_delete_365">After 1 year</string>
+    <string name="auto_delete_title">Delete old notes?</string>
+    <plurals name="auto_delete_to_trash">
+        <item quantity="one">%d note older than the limit goes to the Trash now.</item>
+        <item quantity="other">%d notes older than the limit go to the Trash now.</item>
+    </plurals>
+    <plurals name="auto_delete_to_delete">
+        <item quantity="one">%d note that has been in the Trash for more than 30 days is deleted for good.</item>
+        <item quantity="other">%d notes that have been in the Trash for more than 30 days are deleted for good.</item>
+    </plurals>
+    <string name="auto_delete_rule">Favorites stay. A note stays in the Trash for 30 days, then it is deleted for good.</string>
+    <string name="auto_delete_confirm">Turn on</string>
 </resources>

@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lalogo.psstext.R
+import dev.lalogo.psstext.data.AUTO_DELETE_DAYS
 import dev.lalogo.psstext.data.BatteryMode
 import dev.lalogo.psstext.data.NotifyText
 import dev.lalogo.psstext.data.Source
@@ -55,7 +57,7 @@ import dev.lalogo.psstext.ui.onboarding.Access
 import org.koin.compose.viewmodel.koinViewModel
 import java.time.LocalDate
 
-private enum class SettingsDialog { LANGUAGE, TARGET, BATTERY, RESTORE, DELETE_ALL }
+private enum class SettingsDialog { LANGUAGE, TARGET, BATTERY, AUTO_DELETE, RESTORE, DELETE_ALL }
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
@@ -92,6 +94,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
         }
     }
     dialog?.let { SettingsDialogs(it, state, onAction) { dialog = null } }
+    state.pendingDelete?.let { AutoDeleteConfirm(it, onAction) }
 }
 
 @Composable
@@ -222,6 +225,12 @@ private fun DataSection(state: SettingsUiState, onAction: (SettingsAction) -> Un
     SegmentedGroup(
         stringResource(R.string.settings_section_data),
         listOf(
+            {
+                SegmentedRow(
+                    it, stringResource(R.string.settings_auto_delete), stringResource(autoDeleteLabel(state.settings.autoDeleteDays)), "settings_auto_delete",
+                    R.drawable.ic_history, idle,
+                ) { open(SettingsDialog.AUTO_DELETE) }
+            },
             { SegmentedRow(it, stringResource(R.string.settings_export), null, "settings_export", R.drawable.ic_file_open, idle) { export.launch("psstext-export-$date.md") } },
             { SegmentedRow(it, stringResource(R.string.settings_backup), stringResource(R.string.settings_backup_body), "settings_backup", R.drawable.ic_upload_file, idle) { backup.launch("psstext-backup-$date.json") } },
             { SegmentedRow(it, stringResource(R.string.settings_restore), null, "settings_restore", R.drawable.ic_history, idle) { open(SettingsDialog.RESTORE) } },
@@ -250,6 +259,9 @@ private fun SettingsDialogs(dialog: SettingsDialog, state: SettingsUiState, onAc
         SettingsDialog.BATTERY -> ChoiceDialog(
             stringResource(R.string.settings_battery), BatteryMode.entries.map { it to stringResource(it.label()) }, s.batteryMode, "battery_", close,
         ) { onAction(SettingsAction.SetBattery(it)) }
+        SettingsDialog.AUTO_DELETE -> ChoiceDialog(
+            stringResource(R.string.settings_auto_delete), AUTO_DELETE_DAYS.map { it to stringResource(autoDeleteLabel(it)) }, s.autoDeleteDays, "auto_delete_", close,
+        ) { onAction(SettingsAction.AskAutoDelete(it)) }
         SettingsDialog.RESTORE -> RestoreDialog(onAction, close)
         SettingsDialog.DELETE_ALL -> ConfirmDialog(
             title = stringResource(R.string.settings_delete_all_confirm_title),
@@ -294,6 +306,36 @@ private fun <T> ChoiceDialog(
             }
         }
     }
+}
+
+private fun autoDeleteLabel(days: Int): Int = when (days) {
+    30 -> R.string.auto_delete_30
+    90 -> R.string.auto_delete_90
+    180 -> R.string.auto_delete_180
+    365 -> R.string.auto_delete_365
+    else -> R.string.auto_delete_off
+}
+
+/** What changes now, then the rule in one sentence (docs/RETENTION-FAILURES.md R6, R7). */
+@Composable
+private fun AutoDeleteConfirm(pending: PendingDelete, onAction: (SettingsAction) -> Unit) {
+    val resources = LocalResources.current
+    val p = pending.preview
+    val text = listOfNotNull(
+        p.toTrash.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.auto_delete_to_trash, it, it) },
+        p.toDelete.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.auto_delete_to_delete, it, it) },
+        resources.getString(R.string.auto_delete_rule),
+    ).joinToString(" ")
+    ConfirmDialog(
+        title = stringResource(R.string.auto_delete_title),
+        text = text,
+        confirmLabel = stringResource(R.string.auto_delete_confirm),
+        confirmTag = "confirm_auto_delete",
+        onConfirm = { onAction(SettingsAction.ConfirmAutoDelete) },
+        onDismiss = { onAction(SettingsAction.CancelAutoDelete) },
+        icon = R.drawable.ic_delete,
+        destructive = true,
+    )
 }
 
 /** docs/BACKUP-FAILURES.md B20: confirm first, then pick the file. */
