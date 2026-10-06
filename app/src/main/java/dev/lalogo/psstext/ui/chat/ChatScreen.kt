@@ -907,8 +907,8 @@ private suspend fun ScrollState.follow(layout: TextLayoutResult, line: Int) {
 
 private const val COLLAPSED_LINES = 6
 
-/** Width that the first line of the text leaves free for the menu button (32 dp and a gap). */
-private val MENU_GAP = 48.dp
+/** Width that the first line of the text leaves free for the menu button (28 dp and an 8 dp gap). */
+private val MENU_GAP = 36.dp
 
 @Composable
 private fun Summarizing(noteId: Long) {
