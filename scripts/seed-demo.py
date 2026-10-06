@@ -46,6 +46,7 @@ NOTES = [
     (2, "David", 6, 15, "QUEUED", 0, 0, None, None, None),
     (2, "Laura", 30, 40, "NEEDS_MODEL", 0, 0, None, None, None),
     (3, None, 8, 27, "DONE", 0, 0, "Ciao! Arrivo sabato mattina con il treno delle dieci. Mi vieni a prendere in stazione?", "it", "¡Hola! Llego el sábado por la mañana en el tren de las diez. ¿Me recoges en la estación?"),
+    (0, "Papá", 5, 140, "DONE", 0, 0, "Os cuento el plan del viaje. Salimos el viernes a las ocho de la mañana desde casa, paramos a desayunar en Lerma y seguimos hasta Burgos. Allí comemos con los primos, que ya han reservado en el sitio de siempre. Por la tarde vamos a ver la catedral y el museo, y el sábado subimos al castillo si hace buen tiempo. Si llueve, tenemos plan B: el museo de la evolución humana, que a los pequeños les encantó la última vez. Volvemos el domingo después de comer, sin prisas. Traed ropa de abrigo, que por las noches refresca mucho, y algo de dinero suelto para el aparcamiento.", "es", None),
     (4, "Entrenador", 72, 18, "DONE", 0, 0, "Mañana la clase empieza a las ocho en punto. Traed agua y toalla.", "es", None),
     (1, None, 100, 11, "DONE", 0, 1, "Nada, era una prueba.", "es", None),
 ]
