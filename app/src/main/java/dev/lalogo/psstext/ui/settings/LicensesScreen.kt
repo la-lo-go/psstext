@@ -26,6 +26,7 @@ private val notices = listOf(
     Notice("FLEURS (speed test clip)", "Google", "CC-BY-4.0"),
     Notice("Material Symbols", "Google", "Apache-2.0"),
     Notice("AndroidX, Jetpack Compose, Room, WorkManager, DataStore", "The Android Open Source Project", "Apache-2.0"),
+    Notice("MaterialKolor", "Jordon de Hoog", "MIT"),
     Notice("Koin", "Kotzilla, Koin contributors", "Apache-2.0"),
     Notice("Kotlin, kotlinx.coroutines, kotlinx.serialization", "JetBrains s.r.o.", "Apache-2.0"),
     Notice("ML Kit", "Google", licenseText = R.string.licenses_mlkit_terms),

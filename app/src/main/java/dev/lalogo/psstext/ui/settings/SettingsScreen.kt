@@ -2,7 +2,7 @@ package dev.lalogo.psstext.ui.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,16 +11,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -43,18 +37,21 @@ import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.BatteryMode
 import dev.lalogo.psstext.data.Source
 import dev.lalogo.psstext.data.Sources
-import dev.lalogo.psstext.data.ThemeMode
 import dev.lalogo.psstext.engine.phoneLanguage
 import dev.lalogo.psstext.ui.components.ConfirmDialog
 import dev.lalogo.psstext.ui.components.PsstextDialog
 import dev.lalogo.psstext.ui.components.PsstextTextButton
 import dev.lalogo.psstext.ui.components.PsstextTonalButton
+import dev.lalogo.psstext.ui.components.Segment
+import dev.lalogo.psstext.ui.components.SegmentedGroup
+import dev.lalogo.psstext.ui.components.SegmentedRow
+import dev.lalogo.psstext.ui.components.SegmentedSwitchRow
 import dev.lalogo.psstext.ui.nav.AppDestination
 import dev.lalogo.psstext.ui.onboarding.Access
 import org.koin.compose.viewmodel.koinViewModel
 import java.time.LocalDate
 
-private enum class SettingsDialog { LANGUAGE, TARGET, BATTERY, THEME, RESTORE, DELETE_ALL }
+private enum class SettingsDialog { LANGUAGE, TARGET, BATTERY, RESTORE, DELETE_ALL }
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
@@ -73,17 +70,20 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
         snackbar.showSnackbar(messageText)
         onAction(SettingsAction.MessageShown)
     }
-    SubScreen(title = stringResource(R.string.settings_title), onBack = onBack, snackbar = snackbar) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+    SubScreen(title = stringResource(R.string.settings_title), onBack = onBack, snackbar = snackbar, large = true) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             TranscriptionSection(state, onNavigate) { dialog = it }
-            GeneralSection(state, onAction) { dialog = it }
+            AppearanceSection(state.settings.appearance, onAction)
+            GeneralSection(state, onAction)
             WhatsAppSection(state, onAction)
             DataSection(state, onAction) { dialog = it }
-            Header(stringResource(R.string.settings_section_about))
-            SettingRow(
-                stringResource(R.string.settings_licenses), null, "settings_licenses",
-                onClick = { onNavigate(AppDestination.Licenses) },
+            SegmentedGroup(
+                stringResource(R.string.settings_section_about),
+                listOf { SegmentedRow(it, stringResource(R.string.settings_licenses), null, "settings_licenses", R.drawable.ic_help) { onNavigate(AppDestination.Licenses) } },
             )
         }
     }
@@ -91,61 +91,46 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
 }
 
 @Composable
-private fun Header(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp),
-    )
-}
-
-@Composable
-private fun SettingRow(title: String, value: String?, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = value?.let { { Text(it) } },
-        modifier = Modifier.clickable(enabled = enabled, onClick = onClick).testTag(tag),
-    )
-}
-
-@Composable
-private fun SwitchRow(title: String, value: String?, tag: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = value?.let { { Text(it) } },
-        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
-        modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).testTag(tag),
-    )
-}
-
-@Composable
 private fun TranscriptionSection(state: SettingsUiState, onNavigate: (AppDestination) -> Unit, open: (SettingsDialog) -> Unit) {
     val s = state.settings
-    Header(stringResource(R.string.settings_section_transcription))
     val model = state.models.firstOrNull { it.id == s.defaultModelId }?.name ?: s.defaultModelId
-    // The Models screen holds all model choices: download, default and delete. The label shows the current default.
-    SettingRow(stringResource(R.string.settings_models), stringResource(R.string.settings_models_default, model), "settings_models") { onNavigate(AppDestination.Models) }
-    SettingRow(stringResource(R.string.settings_language), languageLabel(s.globalLanguage), "settings_language") { open(SettingsDialog.LANGUAGE) }
-    SettingRow(stringResource(R.string.settings_translate_target), targetLabel(s.translateTarget), "settings_translate_target") { open(SettingsDialog.TARGET) }
-    SettingRow(stringResource(R.string.settings_battery), stringResource(s.batteryMode.label()), "settings_battery") { open(SettingsDialog.BATTERY) }
+    SegmentedGroup(
+        stringResource(R.string.settings_section_transcription),
+        listOf(
+            // The Models screen holds all model choices: download, default and delete. The label shows the current default.
+            { SegmentedRow(it, stringResource(R.string.settings_models), stringResource(R.string.settings_models_default, model), "settings_models", R.drawable.ic_memory) { onNavigate(AppDestination.Models) } },
+            { SegmentedRow(it, stringResource(R.string.settings_language), languageLabel(s.globalLanguage), "settings_language", R.drawable.ic_language) { open(SettingsDialog.LANGUAGE) } },
+            { SegmentedRow(it, stringResource(R.string.settings_translate_target), targetLabel(s.translateTarget), "settings_translate_target", R.drawable.ic_translate) { open(SettingsDialog.TARGET) } },
+            { SegmentedRow(it, stringResource(R.string.settings_battery), stringResource(s.batteryMode.label()), "settings_battery", R.drawable.ic_schedule) { open(SettingsDialog.BATTERY) } },
+        ),
+    )
 }
 
 @Composable
-private fun GeneralSection(state: SettingsUiState, onAction: (SettingsAction) -> Unit, open: (SettingsDialog) -> Unit) {
+private fun GeneralSection(state: SettingsUiState, onAction: (SettingsAction) -> Unit) {
     val s = state.settings
-    Header(stringResource(R.string.settings_section_general))
-    SwitchRow(stringResource(R.string.settings_wifi_only), stringResource(R.string.settings_wifi_only_body), "settings_wifi_only", s.wifiOnly) {
-        onAction(SettingsAction.SetWifiOnly(it))
-    }
-    SwitchRow(
-        stringResource(R.string.settings_app_lock),
-        stringResource(if (state.canLock || s.appLock) R.string.settings_app_lock_body else R.string.settings_app_lock_unavailable),
-        "settings_app_lock",
-        checked = s.appLock,
-        enabled = state.canLock || s.appLock,
-    ) { onAction(SettingsAction.SetAppLock(it)) }
-    SettingRow(stringResource(R.string.settings_theme), stringResource(s.theme.label()), "settings_theme") { open(SettingsDialog.THEME) }
+    SegmentedGroup(
+        stringResource(R.string.settings_section_general),
+        listOf(
+            {
+                SegmentedSwitchRow(
+                    it, stringResource(R.string.settings_wifi_only), stringResource(R.string.settings_wifi_only_body), "settings_wifi_only", s.wifiOnly,
+                    icon = R.drawable.ic_download,
+                ) { on -> onAction(SettingsAction.SetWifiOnly(on)) }
+            },
+            {
+                SegmentedSwitchRow(
+                    it,
+                    stringResource(R.string.settings_app_lock),
+                    stringResource(if (state.canLock || s.appLock) R.string.settings_app_lock_body else R.string.settings_app_lock_unavailable),
+                    "settings_app_lock",
+                    checked = s.appLock,
+                    icon = R.drawable.ic_lock,
+                    enabled = state.canLock || s.appLock,
+                ) { on -> onAction(SettingsAction.SetAppLock(on)) }
+            },
+        ),
+    )
 }
 
 @Composable
@@ -157,27 +142,32 @@ private fun WhatsAppSection(state: SettingsUiState, onAction: (SettingsAction) -
         if (uri != null && source != null) onAction(SettingsAction.FolderPicked(source, uri))
         picking = null
     }
-    Header(stringResource(R.string.settings_section_whatsapp))
-    state.sources.forEach { source ->
-        FolderRow(source, granted = source.id in state.settings.grants, onPick = { picking = source.id; picker.launch(source.initialUri) }) {
-            onAction(SettingsAction.RemoveFolder(source))
+    val folders = state.sources.map { source ->
+        @Composable { seg: Segment ->
+            FolderRow(seg, source, granted = source.id in state.settings.grants, onPick = { picking = source.id; picker.launch(source.initialUri) }) {
+                onAction(SettingsAction.RemoveFolder(source))
+            }
         }
     }
-    SettingRow(
-        stringResource(R.string.settings_listener),
-        stringResource(if (state.listenerGranted) R.string.settings_listener_on else R.string.settings_listener_off),
-        "settings_listener",
-    ) { Access.openListenerSettings(context) }
+    val listener: @Composable (Segment) -> Unit = {
+        SegmentedRow(
+            it,
+            stringResource(R.string.settings_listener),
+            stringResource(if (state.listenerGranted) R.string.settings_listener_on else R.string.settings_listener_off),
+            "settings_listener",
+            R.drawable.ic_notifications,
+        ) { Access.openListenerSettings(context) }
+    }
+    SegmentedGroup(stringResource(R.string.settings_section_whatsapp), folders + listener)
 }
 
 @Composable
-private fun FolderRow(source: Source, granted: Boolean, onPick: () -> Unit, onRemove: () -> Unit) {
+private fun FolderRow(segment: Segment, source: Source, granted: Boolean, onPick: () -> Unit, onRemove: () -> Unit) {
     val title = stringResource(if (source == Sources.BUSINESS) R.string.settings_folder_business else R.string.settings_folder_whatsapp)
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(stringResource(if (granted) R.string.settings_folder_granted else R.string.settings_folder_missing)) },
-        leadingContent = { Icon(painterResource(R.drawable.ic_folder_open), null) },
-        trailingContent = {
+    SegmentedRow(
+        segment, title, stringResource(if (granted) R.string.settings_folder_granted else R.string.settings_folder_missing), "settings_folder_row_${source.id}",
+        R.drawable.ic_folder_open,
+        trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (granted) {
                     PsstextTextButton(onClick = onRemove, modifier = Modifier.testTag("settings_folder_remove_${source.id}")) {
@@ -189,6 +179,7 @@ private fun FolderRow(source: Source, granted: Boolean, onPick: () -> Unit, onRe
                 }
             }
         },
+        onClick = onPick,
     )
 }
 
@@ -201,30 +192,20 @@ private fun DataSection(state: SettingsUiState, onAction: (SettingsAction) -> Un
     val backup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let { onAction(SettingsAction.Backup(it)) }
     }
-    Header(stringResource(R.string.settings_section_data))
-    SettingRow(stringResource(R.string.settings_export), stringResource(R.string.settings_export_body), "settings_export", enabled = !state.busy) {
-        export.launch("psstext-export-$date.md")
-    }
-    SettingRow(stringResource(R.string.settings_backup), stringResource(R.string.settings_backup_body), "settings_backup", enabled = !state.busy) {
-        backup.launch("psstext-backup-$date.json")
-    }
-    SettingRow(stringResource(R.string.settings_restore), stringResource(R.string.settings_restore_body), "settings_restore", enabled = !state.busy) {
-        open(SettingsDialog.RESTORE)
-    }
-    DangerRow(stringResource(R.string.settings_delete_all), stringResource(R.string.settings_delete_all_body), "settings_delete_all", enabled = !state.busy) {
-        open(SettingsDialog.DELETE_ALL)
-    }
-}
-
-@Composable
-private fun DangerRow(title: String, value: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
-    val error = MaterialTheme.colorScheme.error
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(value) },
-        leadingContent = { Icon(painterResource(R.drawable.ic_delete_forever), null) },
-        colors = ListItemDefaults.colors(headlineColor = error, leadingIconColor = error),
-        modifier = Modifier.clickable(enabled = enabled, onClick = onClick).testTag(tag),
+    val idle = !state.busy
+    SegmentedGroup(
+        stringResource(R.string.settings_section_data),
+        listOf(
+            { SegmentedRow(it, stringResource(R.string.settings_export), stringResource(R.string.settings_export_body), "settings_export", R.drawable.ic_file_open, idle) { export.launch("psstext-export-$date.md") } },
+            { SegmentedRow(it, stringResource(R.string.settings_backup), stringResource(R.string.settings_backup_body), "settings_backup", R.drawable.ic_upload_file, idle) { backup.launch("psstext-backup-$date.json") } },
+            { SegmentedRow(it, stringResource(R.string.settings_restore), stringResource(R.string.settings_restore_body), "settings_restore", R.drawable.ic_history, idle) { open(SettingsDialog.RESTORE) } },
+            {
+                SegmentedRow(
+                    it, stringResource(R.string.settings_delete_all), stringResource(R.string.settings_delete_all_body), "settings_delete_all",
+                    R.drawable.ic_delete_forever, idle, danger = true,
+                ) { open(SettingsDialog.DELETE_ALL) }
+            },
+        ),
     )
 }
 
@@ -243,9 +224,6 @@ private fun SettingsDialogs(dialog: SettingsDialog, state: SettingsUiState, onAc
         SettingsDialog.BATTERY -> ChoiceDialog(
             stringResource(R.string.settings_battery), BatteryMode.entries.map { it to stringResource(it.label()) }, s.batteryMode, "battery_", close,
         ) { onAction(SettingsAction.SetBattery(it)) }
-        SettingsDialog.THEME -> ChoiceDialog(
-            stringResource(R.string.settings_theme), ThemeMode.entries.map { it to stringResource(it.label()) }, s.theme, "theme_", close,
-        ) { onAction(SettingsAction.SetTheme(it)) }
         SettingsDialog.RESTORE -> RestoreDialog(onAction, close)
         SettingsDialog.DELETE_ALL -> ConfirmDialog(
             title = stringResource(R.string.settings_delete_all_confirm_title),
@@ -321,12 +299,6 @@ private fun BatteryMode.label(): Int = when (this) {
     BatteryMode.NOW -> R.string.settings_battery_now
     BatteryMode.NOT_LOW -> R.string.settings_battery_not_low
     BatteryMode.CHARGING -> R.string.settings_battery_charging
-}
-
-private fun ThemeMode.label(): Int = when (this) {
-    ThemeMode.SYSTEM -> R.string.settings_theme_system
-    ThemeMode.LIGHT -> R.string.settings_theme_light
-    ThemeMode.DARK -> R.string.settings_theme_dark
 }
 
 private fun SettingsMessage.text(): Int = when (this) {

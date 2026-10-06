@@ -180,4 +180,21 @@
     <string name="settings_deleted_all">All chats are deleted</string>
     <string name="settings_models">Models</string>
     <string name="settings_models_default">Default: %1$s</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_dynamic_color">Wallpaper colors</string>
+    <string name="settings_dynamic_color_body">Use the colors of your wallpaper</string>
+    <string name="settings_accent">Accent color</string>
+    <string name="settings_accent_brand">Psstext teal</string>
+    <string name="settings_color_style">Palette style</string>
+    <string name="settings_amoled">Pure black</string>
+    <string name="settings_amoled_body">Black background in the dark theme, for OLED screens</string>
+    <string name="color_style_tonal_spot">Tonal spot</string>
+    <string name="color_style_vibrant">Vibrant</string>
+    <string name="color_style_expressive">Expressive</string>
+    <string name="color_style_rainbow">Rainbow</string>
+    <string name="color_style_fruit_salad">Fruit salad</string>
+    <string name="color_style_content">Content</string>
+    <string name="color_style_fidelity">Fidelity</string>
+    <string name="color_style_neutral">Neutral</string>
+    <string name="color_style_monochrome">Monochrome</string>
 </resources>

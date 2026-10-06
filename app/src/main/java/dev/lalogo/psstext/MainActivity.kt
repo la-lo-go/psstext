@@ -43,6 +43,7 @@ import dev.lalogo.psstext.ui.nav.AppDestination
 import dev.lalogo.psstext.ui.nav.AppNav
 import dev.lalogo.psstext.ui.share.SharePickChatSheet
 import dev.lalogo.psstext.ui.theme.PsstextTheme
+import dev.lalogo.psstext.ui.theme.applyNightMode
 import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
@@ -69,7 +70,8 @@ class MainActivity : ComponentActivity() {
             if (!s.appLock) unlocked = true
             lockOn = s.appLock
         }
-        PsstextTheme(s.theme) {
+        LaunchedEffect(s.appearance.mode) { applyNightMode(this@MainActivity, s.appearance.mode) }
+        PsstextTheme(s.appearance) {
             if (s.appLock && !unlocked) {
                 LockScreen()
                 return@PsstextTheme

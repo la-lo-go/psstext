@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window theme before Compose draws. It follows the app night mode, so the splash screen matches the app theme. -->
+    <style name="Theme.Psstext" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

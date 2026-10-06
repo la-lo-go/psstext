@@ -12,6 +12,7 @@ import dev.lalogo.psstext.backup.BackupManager
 import dev.lalogo.psstext.backup.RestoreResult
 import dev.lalogo.psstext.data.AppSettings
 import dev.lalogo.psstext.data.BatteryMode
+import dev.lalogo.psstext.data.ColorStyle
 import dev.lalogo.psstext.data.NoteRepository
 import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.data.Source
@@ -66,6 +67,10 @@ sealed interface SettingsAction {
     data class SetWifiOnly(val on: Boolean) : Pref
     data class SetAppLock(val on: Boolean) : Pref
     data class SetTheme(val mode: ThemeMode) : Pref
+    data class SetDynamicColor(val on: Boolean) : Pref
+    data class SetAccent(val argb: Long?) : Pref
+    data class SetColorStyle(val style: ColorStyle) : Pref
+    data class SetAmoled(val on: Boolean) : Pref
 
     /** Access, files, and screen events. */
     sealed interface Data : SettingsAction
@@ -127,6 +132,10 @@ class SettingsViewModel(
             // The lock needs a biometric or a screen lock on the phone. Turning it off is always possible.
             is SettingsAction.SetAppLock -> if (!action.on || canLock()) settings.setAppLock(action.on)
             is SettingsAction.SetTheme -> settings.setTheme(action.mode)
+            is SettingsAction.SetDynamicColor -> settings.setDynamicColor(action.on)
+            is SettingsAction.SetAccent -> settings.setAccent(action.argb)
+            is SettingsAction.SetColorStyle -> settings.setColorStyle(action.style)
+            is SettingsAction.SetAmoled -> settings.setAmoled(action.on)
         }
     }
 

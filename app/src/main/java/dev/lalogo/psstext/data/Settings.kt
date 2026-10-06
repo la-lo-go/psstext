@@ -15,6 +15,18 @@ enum class BatteryMode { NOW, NOT_LOW, CHARGING }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** Palette styles of the color generator. Used only when [Appearance.dynamicColor] is off. */
+enum class ColorStyle { TONAL_SPOT, VIBRANT, EXPRESSIVE, RAINBOW, FRUIT_SALAD, CONTENT, FIDELITY, NEUTRAL, MONOCHROME }
+
+/** [accent] null is the brand color. Wallpaper colors win while [dynamicColor] is on; the stored accent stays for later. */
+data class Appearance(
+    val mode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = true,
+    val accent: Long? = null,
+    val style: ColorStyle = ColorStyle.TONAL_SPOT,
+    val amoled: Boolean = false,
+)
+
 /** A persisted SAF tree grant. The scan ignores files older than [since]: the first grant must not transcribe the full history. */
 data class SourceGrant(val treeUri: String, val since: Long)
 
@@ -26,7 +38,7 @@ data class AppSettings(
     val batteryMode: BatteryMode = BatteryMode.NOT_LOW,
     val wifiOnly: Boolean = true,
     val appLock: Boolean = false,
-    val theme: ThemeMode = ThemeMode.SYSTEM,
+    val appearance: Appearance = Appearance(),
     val grants: Map<String, SourceGrant> = emptyMap(),
 )
 
@@ -44,6 +56,10 @@ class SettingsRepository(private val context: Context) {
         val wifiOnly = booleanPreferencesKey("wifi_only")
         val appLock = booleanPreferencesKey("app_lock")
         val theme = stringPreferencesKey("theme")
+        val dynamicColor = booleanPreferencesKey("dynamic_color")
+        val accent = longPreferencesKey("accent")
+        val style = stringPreferencesKey("color_style")
+        val amoled = booleanPreferencesKey("amoled")
         fun grantUri(source: String) = stringPreferencesKey("grant_uri_$source")
         fun grantSince(source: String) = longPreferencesKey("grant_since_$source")
     }
@@ -60,8 +76,16 @@ class SettingsRepository(private val context: Context) {
         batteryMode = p[Keys.battery]?.let { runCatching { BatteryMode.valueOf(it) }.getOrNull() } ?: BatteryMode.NOT_LOW,
         wifiOnly = p[Keys.wifiOnly] ?: true,
         appLock = p[Keys.appLock] ?: false,
-        theme = p[Keys.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
+        appearance = readAppearance(p),
         grants = Sources.all.mapNotNull { s -> p[Keys.grantUri(s.id)]?.let { s.id to SourceGrant(it, p[Keys.grantSince(s.id)] ?: 0L) } }.toMap(),
+    )
+
+    private fun readAppearance(p: Preferences) = Appearance(
+        mode = p[Keys.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
+        dynamicColor = p[Keys.dynamicColor] ?: true,
+        accent = p[Keys.accent],
+        style = p[Keys.style]?.let { runCatching { ColorStyle.valueOf(it) }.getOrNull() } ?: ColorStyle.TONAL_SPOT,
+        amoled = p[Keys.amoled] ?: false,
     )
 
     suspend fun setOnboardingDone(done: Boolean) = context.store.edit { it[Keys.onboarding] = done }
@@ -72,6 +96,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setWifiOnly(on: Boolean) = context.store.edit { it[Keys.wifiOnly] = on }
     suspend fun setAppLock(on: Boolean) = context.store.edit { it[Keys.appLock] = on }
     suspend fun setTheme(mode: ThemeMode) = context.store.edit { it[Keys.theme] = mode.name }
+    suspend fun setDynamicColor(on: Boolean) = context.store.edit { it[Keys.dynamicColor] = on }
+    suspend fun setAccent(argb: Long?) = context.store.edit { p -> argb?.let { p[Keys.accent] = it } ?: p.remove(Keys.accent) }
+    suspend fun setColorStyle(style: ColorStyle) = context.store.edit { it[Keys.style] = style.name }
+    suspend fun setAmoled(on: Boolean) = context.store.edit { it[Keys.amoled] = on }
 
     suspend fun setGrant(source: String, grant: SourceGrant?) = context.store.edit { p ->
         if (grant == null) {

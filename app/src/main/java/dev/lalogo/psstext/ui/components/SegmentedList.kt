@@ -1,0 +1,237 @@
+package dev.lalogo.psstext.ui.components
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColor
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import dev.lalogo.psstext.R
+
+/*
+ * Expressive segmented lists (material3 1.5.0-alpha27). A group is a column of separate rounded rows with a small gap:
+ * the outer corners are large, the inner corners small. The alpha calls stay in this file.
+ */
+
+/** Position of a row in its group. The shape of the row depends on it. */
+data class Segment(val index: Int, val count: Int)
+
+/** Settings are repeated, utilitarian surfaces: they use the standard motion scheme, not the expressive springs (docs/PLAN.md design rules). */
+private val settingsMotion = MotionScheme.standard()
+
+/** A titled group of rows. Each row gets its [Segment]. Rows that come and go animate the group height. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SegmentedGroup(title: String?, rows: List<@Composable (Segment) -> Unit>, modifier: Modifier = Modifier) {
+    Column(modifier.animateContentSize(settingsMotion.defaultSpatialSpec())) {
+        title?.let {
+            Text(
+                it,
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            rows.forEachIndexed { i, row -> row(Segment(i, rows.size)) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun segmentShapes(segment: Segment) = ListItemDefaults.segmentedShapes(segment.index, segment.count)
+
+/**
+ * Rows sit on surfaceContainer so the group reads as one block on the page. A checked switch row keeps the same
+ * container: the switch already shows the state, and a tinted row looks like a selection.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun rowColors(content: Color = MaterialTheme.colorScheme.onSurface, leading: Color = MaterialTheme.colorScheme.onSurfaceVariant) =
+    MaterialTheme.colorScheme.surfaceContainer.let { container ->
+        ListItemDefaults.segmentedColors(
+            containerColor = container,
+            contentColor = content,
+            leadingContentColor = leading,
+            selectedContainerColor = container,
+            selectedContentColor = content,
+            selectedLeadingContentColor = leading,
+        )
+    }
+
+/** A row that opens a choice or a screen. [danger] uses the error color for a row that deletes data. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SegmentedRow(
+    segment: Segment,
+    title: String,
+    value: String?,
+    tag: String,
+    @DrawableRes icon: Int? = null,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val error = MaterialTheme.colorScheme.error
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = segmentShapes(segment),
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+        enabled = enabled,
+        leadingContent = icon?.let { { Icon(painterResource(it), null) } },
+        trailingContent = trailing,
+        supportingContent = value?.let { { Text(it) } },
+        colors = if (danger) rowColors(error, error) else rowColors(),
+    ) { Text(title) }
+}
+
+/** A row with a switch. The whole row toggles. The thumb shows a check while on (Expressive switch). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SegmentedSwitchRow(
+    segment: Segment,
+    title: String,
+    value: String?,
+    tag: String,
+    checked: Boolean,
+    @DrawableRes icon: Int? = null,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
+    SegmentedListItem(
+        checked = checked,
+        onCheckedChange = onChange,
+        shapes = segmentShapes(segment),
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+        enabled = enabled,
+        leadingContent = icon?.let { { Icon(painterResource(it), null) } },
+        trailingContent = {
+            Switch(
+                checked = checked,
+                onCheckedChange = null,
+                enabled = enabled,
+                thumbContent = if (checked) {
+                    { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(SwitchDefaults.IconSize)) }
+                } else {
+                    null
+                },
+            )
+        },
+        supportingContent = value?.let { { Text(it) } },
+        colors = rowColors(),
+    ) { Text(title) }
+}
+
+/** A row with free content, for pickers that do not fit a list item. It has the same container as the other rows. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SegmentedBox(segment: Segment, content: @Composable ColumnScope.() -> Unit) {
+    Surface(shape = segmentShapes(segment).shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 12.dp), content = content)
+    }
+}
+
+/** One option of a [ConnectedChoice]. */
+class ChoiceOption<T>(val value: T, val label: String, @param:DrawableRes val icon: Int, val tag: String)
+
+/**
+ * Single choice as a connected button group: the checked button turns round and filled, the others keep inner
+ * corners. It replaces a dialog with radio buttons for two to four short options.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun <T> ConnectedChoice(options: List<ChoiceOption<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        options.forEachIndexed { i, option ->
+            val shapes = when (i) {
+                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+            }
+            ToggleButton(
+                checked = option.value == selected,
+                onCheckedChange = { onSelect(option.value) },
+                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton }.testTag(option.tag),
+                shapes = shapes,
+            ) {
+                Icon(painterResource(option.icon), null, Modifier.size(ToggleButtonDefaults.IconSize))
+                Text(option.label, Modifier.padding(start = ToggleButtonDefaults.IconSpacing), maxLines = 1)
+            }
+        }
+    }
+}
+
+/**
+ * A round color choice. The selected swatch morphs to a squircle and gets a ring, so the state does not depend on
+ * color alone. [content] draws over the color, for example a style preview or an icon.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ColorSwatch(
+    selected: Boolean,
+    description: String,
+    color: Color,
+    tag: String,
+    onClick: () -> Unit,
+    content: @Composable BoxScope.() -> Unit = {},
+) {
+    val transition = updateTransition(selected, "swatch")
+    val corner by transition.animateDp({ settingsMotion.fastSpatialSpec() }) { if (it) 16.dp else 24.dp }
+    val ring by transition.animateColor({ settingsMotion.fastEffectsSpec() }) { if (it) MaterialTheme.colorScheme.primary else Color.Transparent }
+    val shape = RoundedCornerShape(corner)
+    Box(
+        Modifier.size(48.dp)
+            .clip(shape)
+            .border(2.dp, ring, shape)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics {
+                contentDescription = description
+                this.selected = selected
+            }
+            .testTag(tag),
+    ) {
+        Box(Modifier.fillMaxSize().padding(4.dp).clip(shape).background(color), contentAlignment = Alignment.Center, content = content)
+    }
+}
