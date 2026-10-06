@@ -36,6 +36,7 @@ class TranslateE2ETest {
         e.tap("share_create")
         e.waitDb(240_000, "SELECT status FROM note") { r -> r.size == 1 && r.all { it["status"] == "DONE" } }
         // Turning translation on downloads the language models (docs/ENGINE-FAILURES.md T1).
+        e.tap("chat_menu")
         e.tap("chat_settings")
         e.scrollTo("setting_translate")
         e.tap("setting_translate")

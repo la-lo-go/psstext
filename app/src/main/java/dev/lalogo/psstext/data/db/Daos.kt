@@ -61,6 +61,12 @@ interface ChatDao {
     @Query("UPDATE chat SET mergedInto = :target WHERE id = :source OR mergedInto = :source")
     suspend fun merge(source: Long, target: Long)
 
+    @Query("UPDATE chat SET title = :title, renamed = 1 WHERE id = :id")
+    suspend fun rename(id: Long, title: String)
+
+    @Query("UPDATE chat SET archived = :archived WHERE id = :id")
+    suspend fun setArchived(id: Long, archived: Boolean)
+
     @Query("UPDATE chat SET avatarPath = :path WHERE id = :id")
     suspend fun setAvatar(id: Long, path: String)
 
@@ -131,6 +137,20 @@ interface NoteDao {
 
     @Query("UPDATE note SET chatId = :target WHERE chatId = :source")
     suspend fun moveAll(source: Long, target: Long)
+
+    /** Notes of "No chat" get a chat. The user chose it, so the attribution is MANUAL. */
+    @Query("UPDATE note SET chatId = :target, attribution = 'MANUAL' WHERE chatId IS NULL AND trashedAt IS NULL")
+    suspend fun moveUnassigned(target: Long)
+
+    /** [chatId] null means "No chat": IS matches NULL. */
+    @Query("SELECT id FROM note WHERE chatId IS :chatId AND trashedAt IS NULL")
+    suspend fun activeIds(chatId: Long?): List<Long>
+
+    @Query("UPDATE note SET trashedAt = :at WHERE chatId IS :chatId AND trashedAt IS NULL")
+    suspend fun trashAll(chatId: Long?, at: Long)
+
+    @Query("UPDATE note SET trashedAt = NULL WHERE id IN (:ids)")
+    suspend fun restoreAll(ids: List<Long>)
 
     @Query("UPDATE note SET status = :status, detail = :detail WHERE id = :id")
     suspend fun setStatus(id: Long, status: NoteStatus, detail: String? = null)

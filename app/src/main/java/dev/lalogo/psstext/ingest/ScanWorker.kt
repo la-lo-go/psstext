@@ -77,12 +77,13 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     /**
      * Creates the chat, or updates its title and avatar after a rename (A10). A merged chat gives its target (A12).
-     * The target keeps its title. An old hint can name an avatar file that a newer one replaced (I32).
+     * The target keeps its title. A title that the user gave stays too. An old hint can name an avatar file that a newer one replaced (I32).
      */
     private suspend fun chatFor(hint: NotificationHint): Chat {
         val existing = db.chats().findActive(hint.source, hint.chatKey) ?: return insertChat(hint)
         val avatar = hint.avatarPath?.takeIf { File(it).exists() } ?: existing.avatarPath
-        val title = if (existing.key == hint.chatKey && existing.source == hint.source) hint.chatTitle else existing.title
+        val own = existing.key == hint.chatKey && existing.source == hint.source && !existing.renamed
+        val title = if (own) hint.chatTitle else existing.title
         val updated = existing.copy(title = title, avatarPath = avatar)
         if (updated != existing) db.chats().update(updated)
         return updated

@@ -11,9 +11,9 @@ import androidx.room.RoomDatabase
         Chat::class, VoiceNote::class, Transcript::class, TranscriptFts::class, Word::class, Trigram::class,
         Tag::class, NoteTag::class, NotificationHint::class, InstalledModel::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chats(): ChatDao

@@ -33,6 +33,7 @@ private class SharedFile(val name: String?, val size: Long?, val lastModified: L
 }
 
 private const val DAY_MS = 24 * 60 * 60_000L
+private const val SQL_CHUNK = 500
 
 /** User actions on chats and notes. Screens call this; jobs write through the DAOs. */
 class NoteRepository(private val context: Context, private val db: AppDatabase, private val vocabulary: Vocabulary) {
@@ -124,6 +125,36 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
     }
 
     suspend fun updateChat(chat: Chat) = db.chats().update(chat)
+
+    /** A blank title changes nothing. */
+    suspend fun renameChat(id: Long, title: String) {
+        db.chats().rename(id, title.trim().ifEmpty { return })
+    }
+
+    /** Moves all notes of "No chat" to [chatId]. */
+    suspend fun moveUnassigned(chatId: Long) = db.notes().moveUnassigned(chatId)
+
+    /**
+     * Moves all notes of the chat to the trash and archives the chat, because a chat with no notes stays in the list.
+     * Returns the IDs of the trashed notes for [restoreChat].
+     */
+    suspend fun trashChat(chatId: Long): List<Long> = db.withTransaction {
+        trashAll(chatId).also { db.chats().setArchived(chatId, true) }
+    }
+
+    suspend fun restoreChat(chatId: Long, noteIds: List<Long>) = db.withTransaction {
+        restoreAll(noteIds)
+        db.chats().setArchived(chatId, false)
+    }
+
+    /** Moves all notes of "No chat" to the trash. Returns their IDs for [restoreAll]. */
+    suspend fun trashUnassigned(): List<Long> = db.withTransaction { trashAll(null) }
+
+    private suspend fun trashAll(chatId: Long?): List<Long> =
+        db.notes().activeIds(chatId).also { db.notes().trashAll(chatId, System.currentTimeMillis()) }
+
+    // Chunks stay below the SQLite limit of bound variables.
+    suspend fun restoreAll(noteIds: List<Long>) = noteIds.chunked(SQL_CHUNK).forEach { db.notes().restoreAll(it) }
 
     suspend fun confirm(noteId: Long) {
         val note = db.notes().get(noteId) ?: return

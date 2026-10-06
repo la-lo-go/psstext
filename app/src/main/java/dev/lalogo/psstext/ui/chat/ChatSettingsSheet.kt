@@ -50,6 +50,7 @@ fun ChatSettingsSheet(chat: Chat, state: ChatUiState, vm: ChatViewModel, onMerge
     val auto = stringResource(R.string.chat_language_auto)
     val defaultModel = stringResource(R.string.chat_model_default)
     var merging by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
     var target by remember { mutableStateOf<Chat?>(null) }
     val others = state.chats.filter { it.id != chat.id }
     // Fully expanded: in a half sheet the last rows sit under the navigation bar on small screens.
@@ -60,6 +61,11 @@ fun ChatSettingsSheet(chat: Chat, state: ChatUiState, vm: ChatViewModel, onMerge
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             Text(chat.title, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.chat_rename)) },
+                supportingContent = { Text(chat.title) },
+                modifier = Modifier.clickable { renaming = true }.testTag("setting_rename"),
+            )
             SwitchRow("setting_auto", R.string.chat_setting_auto, R.string.chat_setting_auto_hint, chat.autoOn) { on -> vm.updateChat { it.copy(autoOn = on) } }
             SwitchRow("setting_mute", R.string.chat_setting_mute, R.string.chat_setting_mute_hint, chat.muted) { on -> vm.updateChat { it.copy(muted = on) } }
             ChoiceRow(
@@ -86,6 +92,9 @@ fun ChatSettingsSheet(chat: Chat, state: ChatUiState, vm: ChatViewModel, onMerge
                 )
             }
         }
+    }
+    if (renaming) {
+        RenameDialog(chat.title, onSave = { vm.rename(it); renaming = false }) { renaming = false }
     }
     if (merging) {
         MergePickDialog(others, onPick = { target = it; merging = false }) { merging = false }

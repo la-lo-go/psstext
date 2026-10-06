@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -23,6 +24,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -38,6 +43,7 @@ import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -45,6 +51,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,10 +60,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -65,6 +75,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,6 +104,7 @@ import dev.lalogo.psstext.ui.components.snippet
 import dev.lalogo.psstext.ui.components.windowTestTags
 import dev.lalogo.psstext.ui.nav.AppDestination
 import dev.lalogo.psstext.ui.share.SharePickChatSheet
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
@@ -107,8 +119,27 @@ private val menuEntries = listOf(
     MenuEntry("menu_settings", R.string.home_menu_settings, R.drawable.ic_settings, AppDestination.Settings),
 )
 
-/** Chat actions of one row. The same actions exist as swipe, long-press menu and accessibility custom actions. */
-private class RowActions(val open: (Long?) -> Unit, val pin: (Chat, Boolean) -> Unit, val archive: (Chat) -> Unit)
+/** A dialog that a row menu opens. */
+private sealed interface HomeDialog {
+    data class Rename(val chat: Chat) : HomeDialog
+    data class MergePick(val chat: Chat) : HomeDialog
+    data class MergeConfirm(val source: Chat, val target: Chat) : HomeDialog
+    data object MoveAll : HomeDialog
+}
+
+/**
+ * Chat actions of one row. Pin and archive exist as swipe, long-press menu and accessibility custom actions.
+ * Rename exists as menu item and custom action. [deleteAll] trashes the notes of "No chat".
+ */
+private class RowActions(
+    val open: (Long?) -> Unit,
+    val pin: (Chat, Boolean) -> Unit,
+    val archive: (Chat) -> Unit,
+    val mute: (Chat, Boolean) -> Unit,
+    val delete: (Chat) -> Unit,
+    val deleteAll: () -> Unit,
+    val dialog: (HomeDialog) -> Unit,
+)
 
 @Composable
 fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boolean, onOpenChat: (Long?) -> Unit, onNavigate: (AppDestination) -> Unit) {
@@ -122,6 +153,14 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), vm::filesPicked)
     val archived = stringResource(R.string.home_archived)
     val undo = stringResource(R.string.home_undo)
+    val chatDeleted = stringResource(R.string.home_chat_deleted)
+    val resources = LocalResources.current
+    var dialog by remember { mutableStateOf<HomeDialog?>(null) }
+    // The trash job runs in the ViewModel scope. Only the snackbar ends when Home leaves the screen.
+    fun undoable(job: Deferred<List<Long>>, message: (Int) -> String, restore: (List<Long>) -> Unit) = scope.launch {
+        val ids = job.await()
+        if (snackbar.showSnackbar(message(ids.size), undo, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) restore(ids)
+    }
     val actions = RowActions(
         open = onOpenChat,
         pin = vm::setPinned,
@@ -131,6 +170,10 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
                 if (snackbar.showSnackbar(archived, undo, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) vm.setArchived(chat, false)
             }
         },
+        mute = vm::setMuted,
+        delete = { chat -> undoable(vm.deleteChat(chat), { chatDeleted }) { vm.restoreChat(chat.id, it) } },
+        deleteAll = { undoable(vm.deleteUnassigned(), { resources.getQuantityString(R.plurals.home_notes_deleted, it, it) }, vm::restoreNotes) },
+        dialog = { dialog = it },
     )
     val selected = selectedChatId.takeIf { hasSelection }
     val transcribeLabel = stringResource(R.string.home_transcribe_file)
@@ -166,6 +209,118 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
             onDismiss = vm::dismissPick,
         )
     }
+    dialog?.let { HomeDialogs(it, (state.pinned + state.others).map(ChatSummary::chat), vm) { next -> dialog = next } }
+}
+
+/** [onChange] null closes the dialog. */
+@Composable
+private fun HomeDialogs(dialog: HomeDialog, chats: List<Chat>, vm: HomeViewModel, onChange: (HomeDialog?) -> Unit) {
+    val close = { onChange(null) }
+    when (dialog) {
+        is HomeDialog.Rename -> RenameDialog(dialog.chat.title, { vm.rename(dialog.chat, it); close() }, close)
+        is HomeDialog.MergePick -> PickChatDialog(
+            stringResource(R.string.home_merge_title),
+            chats.filter { it.id != dialog.chat.id },
+            "merge_chat_",
+            onPick = { onChange(HomeDialog.MergeConfirm(dialog.chat, it)) },
+            onDismiss = close,
+        )
+        is HomeDialog.MergeConfirm -> MergeConfirmDialog(dialog.source, dialog.target, { vm.merge(dialog.source, dialog.target); close() }, close)
+        HomeDialog.MoveAll -> PickChatDialog(
+            stringResource(R.string.home_move_all_title),
+            chats,
+            "move_all_chat_",
+            onPick = { vm.moveUnassigned(it.id, null); close() },
+            onDismiss = close,
+            onCreate = { vm.moveUnassigned(null, it); close() },
+        )
+    }
+}
+
+@Composable
+private fun RenameDialog(title: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var value by rememberSaveable { mutableStateOf(title) }
+    val valid = value.isNotBlank() && value.trim() != title
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.windowTestTags(),
+        title = { Text(stringResource(R.string.home_rename_title)) },
+        text = {
+            OutlinedTextField(
+                value,
+                { value = it },
+                Modifier.fillMaxWidth().testTag("rename_field"),
+                label = { Text(stringResource(R.string.home_rename_label)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (valid) onSave(value) }),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(value) }, enabled = valid, modifier = Modifier.testTag("rename_save")) { Text(stringResource(R.string.home_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/**
+ * A list of chats. Each row has the tag [tagPrefix] + chat ID.
+ * With [onCreate], a text field also gives a chat by name: the repository finds it or makes it.
+ */
+@Composable
+private fun PickChatDialog(
+    title: String,
+    chats: List<Chat>,
+    tagPrefix: String,
+    onPick: (Chat) -> Unit,
+    onDismiss: () -> Unit,
+    onCreate: ((String) -> Unit)? = null,
+) {
+    var name by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.windowTestTags(),
+        title = { Text(title) },
+        text = {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                if (onCreate != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            name,
+                            { name = it },
+                            Modifier.weight(1f).testTag("move_all_new_name"),
+                            label = { Text(stringResource(R.string.home_new_chat)) },
+                            singleLine = true,
+                        )
+                        TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank(), modifier = Modifier.testTag("move_all_create")) {
+                            Text(stringResource(R.string.home_create))
+                        }
+                    }
+                }
+                chats.forEach { chat ->
+                    ListItem(
+                        headlineContent = { Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingContent = { ChatAvatar(chat.title, chat.avatarPath, isGroup = chat.isGroup) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { onPick(chat) }.testTag("$tagPrefix${chat.id}"),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun MergeConfirmDialog(source: Chat, target: Chat, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.windowTestTags(),
+        title = { Text(stringResource(R.string.home_merge_confirm_title, target.title)) },
+        text = { Text(stringResource(R.string.home_merge_confirm_text, source.title, target.title)) },
+        confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.testTag("confirm_merge")) { Text(stringResource(R.string.home_merge)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 private val FAB_SPACE = 88.dp
@@ -274,7 +429,7 @@ private fun LazyListScope.chatItems(state: HomeUiState, selected: Long?, hasSele
         item(key = "h_chats") { SectionHeader(stringResource(R.string.home_chats)) }
     }
     items(state.others, key = { it.chat.id }) { ChatRow(it, selected == it.chat.id, actions) }
-    if (state.unassigned > 0) item(key = "none") { NoChatRow(state.unassignedActions, hasSelection && selected == null) { actions.open(null) } }
+    if (state.unassigned > 0) item(key = "none") { NoChatRow(state.unassignedActions, hasSelection && selected == null, actions) }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -294,6 +449,7 @@ private fun ChatRow(s: ChatSummary, selected: Boolean, actions: RowActions) {
     }
     val pinLabel = stringResource(if (s.chat.pinned) R.string.home_unpin else R.string.home_pin)
     val archiveLabel = stringResource(R.string.home_archive)
+    val renameLabel = stringResource(R.string.home_rename)
     val context = LocalContext.current
     SwipeToDismissBox(state = swipe, backgroundContent = { SwipeBackground(swipe.dismissDirection, pinLabel, archiveLabel) }) {
         Box {
@@ -307,6 +463,7 @@ private fun ChatRow(s: ChatSummary, selected: Boolean, actions: RowActions) {
                     .combinedClickable(onClick = { actions.open(s.chat.id) }, onLongClick = { menu = true })
                     .semantics {
                         customActions = listOf(
+                            CustomAccessibilityAction(renameLabel) { actions.dialog(HomeDialog.Rename(chat)); true },
                             CustomAccessibilityAction(pinLabel) { actions.pin(chat, !chat.pinned); true },
                             CustomAccessibilityAction(archiveLabel) { actions.archive(chat); true },
                         )
@@ -314,21 +471,25 @@ private fun ChatRow(s: ChatSummary, selected: Boolean, actions: RowActions) {
                     .testTag("chat_row_${s.chat.id}"),
             )
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.windowTestTags()) {
-                DropdownMenuItem(
-                    text = { Text(pinLabel) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_push_pin), null) },
-                    onClick = { menu = false; actions.pin(chat, !chat.pinned) },
-                    modifier = Modifier.testTag("row_pin"),
-                )
-                DropdownMenuItem(
-                    text = { Text(archiveLabel) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_archive), null) },
-                    onClick = { menu = false; actions.archive(chat) },
-                    modifier = Modifier.testTag("row_archive"),
-                )
+                val pick: (() -> Unit) -> Unit = { action -> menu = false; action() }
+                MenuAction("row_menu_rename", renameLabel, R.drawable.ic_edit) { pick { actions.dialog(HomeDialog.Rename(chat)) } }
+                MenuAction("row_pin", pinLabel, R.drawable.ic_push_pin) { pick { actions.pin(chat, !chat.pinned) } }
+                MenuAction("row_archive", archiveLabel, R.drawable.ic_archive) { pick { actions.archive(chat) } }
+                MenuAction(
+                    "row_mute",
+                    stringResource(if (s.chat.muted) R.string.home_unmute else R.string.home_mute),
+                    if (s.chat.muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off,
+                ) { pick { actions.mute(chat, !chat.muted) } }
+                MenuAction("row_merge", stringResource(R.string.home_merge_with), R.drawable.ic_drive_file_move) { pick { actions.dialog(HomeDialog.MergePick(chat)) } }
+                MenuAction("row_delete", stringResource(R.string.home_delete_chat), R.drawable.ic_delete) { pick { actions.delete(chat) } }
             }
         }
     }
+}
+
+@Composable
+private fun MenuAction(tag: String, label: String, @DrawableRes icon: Int, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(painterResource(icon), null) }, onClick = onClick, modifier = Modifier.testTag(tag))
 }
 
 @Composable
@@ -363,16 +524,25 @@ private fun RowTrailing(time: String?, actionCount: Int, pinned: Boolean) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NoChatRow(actionCount: Int, selected: Boolean, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.no_chat)) },
-        supportingContent = { Text(stringResource(R.string.home_no_chat_hint)) },
-        leadingContent = { Icon(painterResource(R.drawable.ic_chat), null, Modifier.size(40.dp).padding(8.dp)) },
-        trailingContent = { RowTrailing(null, actionCount, pinned = false) },
-        colors = rowColors(selected),
-        modifier = Modifier.clickable(onClick = onClick).testTag("chat_row_none"),
-    )
+private fun NoChatRow(actionCount: Int, selected: Boolean, actions: RowActions) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.no_chat)) },
+            supportingContent = { Text(stringResource(R.string.home_no_chat_hint)) },
+            leadingContent = { Icon(painterResource(R.drawable.ic_chat), null, Modifier.size(40.dp).padding(8.dp)) },
+            trailingContent = { RowTrailing(null, actionCount, pinned = false) },
+            colors = rowColors(selected),
+            modifier = Modifier.combinedClickable(onClick = { actions.open(null) }, onLongClick = { menu = true }).testTag("chat_row_none"),
+        )
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.windowTestTags()) {
+            val pick: (() -> Unit) -> Unit = { action -> menu = false; action() }
+            MenuAction("none_move_all", stringResource(R.string.home_move_all), R.drawable.ic_drive_file_move) { pick { actions.dialog(HomeDialog.MoveAll) } }
+            MenuAction("none_delete_all", stringResource(R.string.home_delete_all), R.drawable.ic_delete) { pick(actions.deleteAll) }
+        }
+    }
 }
 
 private fun LazyListScope.searchItems(state: HomeUiState, onOpen: (NoteItem) -> Unit) {

@@ -19,7 +19,9 @@ import dev.lalogo.psstext.search.SearchEngine
 import dev.lalogo.psstext.search.SearchResult
 import dev.lalogo.psstext.ui.share.shareModule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -115,6 +117,39 @@ class HomeViewModel(
 
     fun setArchived(chat: Chat, on: Boolean) {
         viewModelScope.launch { repo.updateChat(chat.copy(archived = on)) }
+    }
+
+    fun setMuted(chat: Chat, on: Boolean) {
+        viewModelScope.launch { repo.updateChat(chat.copy(muted = on)) }
+    }
+
+    fun rename(chat: Chat, title: String) {
+        viewModelScope.launch { repo.renameChat(chat.id, title) }
+    }
+
+    fun merge(source: Chat, target: Chat) {
+        viewModelScope.launch { repo.mergeChats(source.id, target.id) }
+    }
+
+    /** The job runs in the ViewModel scope. The screen awaits the trashed note IDs for its Undo. */
+    fun deleteChat(chat: Chat): Deferred<List<Long>> = viewModelScope.async { repo.trashChat(chat.id) }
+
+    fun restoreChat(chatId: Long, noteIds: List<Long>) {
+        viewModelScope.launch { repo.restoreChat(chatId, noteIds) }
+    }
+
+    fun deleteUnassigned(): Deferred<List<Long>> = viewModelScope.async { repo.trashUnassigned() }
+
+    fun restoreNotes(noteIds: List<Long>) {
+        viewModelScope.launch { repo.restoreAll(noteIds) }
+    }
+
+    /** A non-blank [newName] wins over [chatId]: the chat is found or created by name. */
+    fun moveUnassigned(chatId: Long?, newName: String?) {
+        viewModelScope.launch {
+            val target = newName?.takeIf { it.isNotBlank() }?.let { repo.createChat(it) } ?: chatId ?: return@launch
+            repo.moveUnassigned(target)
+        }
     }
 
     /** The scan ignores files older than the grant time, so the first grant does not transcribe the full history. */

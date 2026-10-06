@@ -20,12 +20,14 @@ import dev.lalogo.psstext.search.Normalizer
 import dev.lalogo.psstext.search.Vocabulary
 import dev.lalogo.psstext.summary.Summarizer
 import dev.lalogo.psstext.translate.Translator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -53,7 +55,24 @@ data class ChatUiState(
     val summaryLanguages: Set<String> = emptySet(),
     /** Notes with a summary in progress. */
     val summarizing: Set<Long> = emptySet(),
+    /** Null when the search is closed. */
+    val query: String? = null,
+    /** Normalized words of [query]. */
+    val queryWords: List<String> = emptyList(),
+    /** The notes that the list shows: all [notes], or the search hits. */
+    val shown: List<NoteItem> = emptyList(),
 )
+
+/** Each query word must start a word of the transcript, the translation or the summary. */
+private fun ChatUiState.search(q: String?): ChatUiState {
+    val words = q?.let(Normalizer::words).orEmpty()
+    val hits = if (words.isEmpty()) notes else notes.filter { item ->
+        val t = item.transcript ?: return@filter false
+        val have = listOfNotNull(t.normText, t.normTranslation, t.normSummary).flatMap { it.split(' ') }
+        words.all { w -> have.any { it.startsWith(w) } }
+    }
+    return copy(query = q, queryWords = words, shown = hits)
+}
 
 private data class SummaryState(val languages: Set<String> = emptySet(), val running: Set<Long> = emptySet())
 
@@ -73,6 +92,7 @@ class ChatViewModel(
 ) : ViewModel() {
     private val prep = MutableStateFlow(TranslationPrep.IDLE)
     private val summaries = MutableStateFlow(SummaryState())
+    private val query = MutableStateFlow<String?>(null)
     private val checkedLanguages = HashSet<String>()
 
     private val content: Flow<Content> = combine(
@@ -90,7 +110,7 @@ class ChatViewModel(
         modelNames = catalog.models.associate { it.id to it.name },
     )
 
-    val state: StateFlow<ChatUiState> = combine(content, db.models().observe(), models.observe(), prep, summaries) { c, installed, downloads, p, sum ->
+    private val full: Flow<ChatUiState> = combine(content, db.models().observe(), models.observe(), prep, summaries) { c, installed, downloads, p, sum ->
         val ids = installed.mapTo(HashSet()) { it.modelId }
         base.copy(
             loaded = true,
@@ -105,7 +125,18 @@ class ChatViewModel(
             summaryLanguages = sum.languages,
             summarizing = sum.running,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), base)
+    }
+
+    // The search filter splits every transcript of the chat: off the main thread, so a long chat does not stop the UI.
+    val state: StateFlow<ChatUiState> = combine(full, query) { s, q -> s.search(q) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), base)
+
+    fun openSearch() = query.update { it ?: "" }
+    fun search(q: String) = query.update { q }
+    fun closeSearch() = query.update { null }
+
+    fun rename(title: String) = act { repo.renameChat(chatId ?: return@act, title) }
 
     private fun neededLanguages(notes: List<NoteItem>): Set<String> =
         notes.mapNotNullTo(HashSet()) { item -> item.note.detail?.takeIf { item.note.status == NoteStatus.NEEDS_MODEL } }

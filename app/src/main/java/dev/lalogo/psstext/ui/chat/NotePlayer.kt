@@ -48,6 +48,8 @@ import androidx.core.net.toUri
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.db.VoiceNote
 import dev.lalogo.psstext.engine.TimedWord
+import dev.lalogo.psstext.search.ParsedQuery
+import dev.lalogo.psstext.search.SearchEngine
 import dev.lalogo.psstext.ui.components.duration
 import dev.lalogo.psstext.ui.components.highlightStyle
 import kotlinx.coroutines.delay
@@ -197,7 +199,7 @@ fun decodeWords(json: String?): List<TimedWord>? =
 fun currentWord(words: List<TimedWord>, positionMs: Long): Int =
     if (positionMs <= 0) -1 else words.indexOfLast { (it.s * MS_PER_S).toLong() <= positionMs }
 
-/** The transcript as words. The current word is highlighted. A tap on a word plays from it. */
+/** The transcript as words. The current word and the hits of [find] are highlighted. A tap on a word plays from it. */
 @Composable
 fun WordText(
     words: List<TimedWord>,
@@ -205,6 +207,7 @@ fun WordText(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
+    find: ParsedQuery? = null,
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val style = highlightStyle()
@@ -213,12 +216,13 @@ fun WordText(
     // One plain text and one tap handler. A link for each word made Compose build a path for each word on every frame,
     // and long chats stopped the main thread (ANR on a Galaxy S24 Ultra).
     val starts = remember(words) { words.runningFold(0) { at, w -> at + w.w.trim().length + 1 }.dropLast(1) }
-    val text = remember(words, current, style) {
+    val text = remember(words, current, style, find) {
         buildAnnotatedString {
             words.forEachIndexed { i, w ->
                 if (i == current) withStyle(style) { append(w.w.trim()) } else append(w.w.trim())
                 append(' ')
             }
+            find?.let { q -> SearchEngine.highlights(words.joinToString("") { it.w.trim() + ' ' }, q).forEach { addStyle(style, it.first, it.last + 1) } }
         }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }

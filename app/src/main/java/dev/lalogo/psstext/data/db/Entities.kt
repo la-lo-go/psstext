@@ -1,5 +1,6 @@
 package dev.lalogo.psstext.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -17,6 +18,7 @@ enum class Attribution { CONFIRMED, UNCONFIRMED, MANUAL }
  * One chat of one source app. [key] is the WhatsApp shortcut ID (stable across renames) or the title when no ID exists.
  * [mergedInto] is set when the user merged this chat into an other one. The row stays so that its key maps to the target
  * (docs/ATTRIBUTION-FAILURES.md A12). It always points to a chat that is not merged.
+ * [renamed] is set when the user gave the title. The scan then keeps the title when WhatsApp sends an other name.
  */
 @Entity(tableName = "chat", indices = [Index(value = ["source", "key"], unique = true)])
 data class Chat(
@@ -34,6 +36,8 @@ data class Chat(
     val modelLock: String? = null,
     val translateOn: Boolean = false,
     val mergedInto: Long? = null,
+    // The AutoMigration 2 -> 3 adds a NOT NULL column and needs a SQL default.
+    @ColumnInfo(defaultValue = "0") val renamed: Boolean = false,
 )
 
 /**

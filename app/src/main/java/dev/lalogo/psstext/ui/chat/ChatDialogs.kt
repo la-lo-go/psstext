@@ -72,6 +72,25 @@ fun EditDialog(text: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     )
 }
 
+@Composable
+fun RenameDialog(title: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var value by rememberSaveable { mutableStateOf(title) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.windowTestTags(),
+        title = { Text(stringResource(R.string.chat_rename)) },
+        text = {
+            OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth().testTag("rename_field"), singleLine = true, label = { Text(stringResource(R.string.chat_rename_label)) })
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(value.trim()) }, enabled = value.isNotBlank() && value.trim() != title, modifier = Modifier.testTag("rename_save")) {
+                Text(stringResource(R.string.chat_save))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
 /** [mine] holds the tags that the note has. For several notes, the tags that all of them have. */
 @Composable
 fun TagsDialog(mine: Set<Long>, tags: List<Tag>, onAdd: (String) -> Unit, onRemove: (Long) -> Unit, onDismiss: () -> Unit) {

@@ -139,4 +139,35 @@
     <string name="chat_merge_confirm_title">¿Combinar con %1$s?</string>
     <string name="chat_merge_confirm_text">Todas las notas de %1$s pasan a %2$s. Las próximas notas de voz de %1$s también irán a %2$s.</string>
     <string name="chat_merge">Combinar</string>
+    <string name="home_rename">Cambiar nombre</string>
+    <string name="home_rename_title">Cambiar el nombre del chat</string>
+    <string name="home_rename_label">Nombre del chat</string>
+    <string name="home_save">Guardar</string>
+    <string name="home_mute">Silenciar notificaciones</string>
+    <string name="home_unmute">Activar notificaciones</string>
+    <string name="home_merge_with">Combinar con…</string>
+    <string name="home_merge_title">Combinar con</string>
+    <string name="home_merge_confirm_title">¿Combinar con %1$s?</string>
+    <string name="home_merge_confirm_text">Todas las notas de %1$s pasan a %2$s. Las próximas notas de voz de %1$s también irán a %2$s.</string>
+    <string name="home_merge">Combinar</string>
+    <string name="home_delete_chat">Eliminar chat</string>
+    <string name="home_chat_deleted">Notas del chat movidas a la papelera</string>
+    <string name="home_move_all">Mover todas a un chat…</string>
+    <string name="home_move_all_title">Mover todas las notas a</string>
+    <string name="home_new_chat">Nombre del chat nuevo</string>
+    <string name="home_create">Crear</string>
+    <string name="home_delete_all">Eliminar todas</string>
+    <plurals name="home_notes_deleted">
+        <item quantity="one">%1$d nota movida a la papelera</item>
+        <item quantity="many">%1$d notas movidas a la papelera</item>
+        <item quantity="other">%1$d notas movidas a la papelera</item>
+    </plurals>
+    <string name="chat_today">Hoy</string>
+    <string name="chat_yesterday">Ayer</string>
+    <string name="chat_search">Buscar en este chat</string>
+    <string name="chat_search_hint">Buscar en este chat</string>
+    <string name="chat_search_close">Cerrar la búsqueda</string>
+    <string name="chat_more">Más opciones</string>
+    <string name="chat_rename">Cambiar nombre del chat</string>
+    <string name="chat_rename_label">Nombre del chat</string>
 </resources>

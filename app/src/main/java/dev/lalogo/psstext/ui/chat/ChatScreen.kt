@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -43,6 +46,8 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -60,10 +65,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -73,7 +82,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,17 +94,23 @@ import dev.lalogo.psstext.data.db.NoteItem
 import dev.lalogo.psstext.data.db.NoteStatus
 import dev.lalogo.psstext.data.db.VoiceNote
 import dev.lalogo.psstext.engine.TimedWord
+import dev.lalogo.psstext.search.ParsedQuery
+import dev.lalogo.psstext.search.SearchEngine
+import dev.lalogo.psstext.search.TextTerm
 import dev.lalogo.psstext.ui.components.ChatAvatar
 import dev.lalogo.psstext.ui.components.EmptyState
 import dev.lalogo.psstext.ui.components.NoteStatusChip
 import dev.lalogo.psstext.ui.components.PsstextSnackbarHost
 import dev.lalogo.psstext.ui.components.WavyProgress
-import dev.lalogo.psstext.ui.components.duration
-import dev.lalogo.psstext.ui.components.fullTime
+import dev.lalogo.psstext.ui.components.highlightStyle
+import dev.lalogo.psstext.ui.components.highlighted
 import dev.lalogo.psstext.ui.components.languageName
 import dev.lalogo.psstext.ui.components.statusColor
 import dev.lalogo.psstext.ui.components.windowTestTags
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -125,6 +142,8 @@ private class NoteHost(
     val delete: (Long) -> Unit,
     val toggleSelect: (Long) -> Unit,
     val summarize: (Long) -> Unit,
+    /** The open search. Null when no search word was typed. */
+    val find: ParsedQuery?,
 ) {
     val selecting get() = selected.isNotEmpty()
 }
@@ -132,6 +151,35 @@ private class NoteHost(
 private enum class SelectAction { CLOSE, ALL, FAVORITE, TAG, MOVE, DELETE, COPY }
 
 private enum class BulkDialog { TAGS, MOVE }
+
+private enum class ChatAction { SELECT_ALL, SEARCH, RENAME, SETTINGS }
+
+/** One row of the chat list: a day separator or a note. Notes are oldest first. */
+private sealed interface Entry {
+    val key: Any
+}
+
+private data class DayEntry(val day: LocalDate, val at: Long) : Entry {
+    override val key get() = "day_$day"
+}
+
+private data class NoteEntry(val item: NoteItem) : Entry {
+    override val key get() = item.note.id
+}
+
+private fun entries(notes: List<NoteItem>, zone: ZoneId): List<Entry> = buildList {
+    var last: LocalDate? = null
+    notes.forEach { item ->
+        val day = Instant.ofEpochMilli(item.note.receivedAt).atZone(zone).toLocalDate()
+        if (day != last) add(DayEntry(day, item.note.receivedAt))
+        last = day
+        add(NoteEntry(item))
+    }
+}
+
+/** One AND group with one prefix term for each word: the same match as the filter in ChatViewModel. */
+private fun findQuery(words: List<String>): ParsedQuery? =
+    words.takeIf { it.isNotEmpty() }?.let { w -> ParsedQuery(w.map { listOf(TextTerm(listOf(it), phrase = false)) }, emptyList(), emptyList(), emptyList()) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -146,10 +194,13 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
     var dialog by remember { mutableStateOf<NoteDialog?>(null) }
     var bulk by remember { mutableStateOf<BulkDialog?>(null) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
     var selection by rememberSaveable(chatId) { mutableStateOf(emptySet<Long>()) }
     // Notes that leave the list (moved or deleted elsewhere) leave the selection. The order is the list order.
     val chosen = remember(selection, state.notes) { state.notes.mapNotNullTo(LinkedHashSet()) { it.note.id.takeIf(selection::contains) } }
     val chosenItems = state.notes.filter { it.note.id in chosen }
+    val find = remember(state.queryWords) { findQuery(state.queryWords) }
+    val rows = remember(state.shown) { entries(state.shown, ZoneId.systemDefault()) }
     val trashed = stringResource(R.string.chat_trashed)
     val undo = stringResource(R.string.chat_undo)
     val summaryFailed = stringResource(R.string.chat_summary_failed)
@@ -167,11 +218,12 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
         delete = { id -> trashWithUndo(setOf(id), trashed) },
         toggleSelect = { id -> selection = if (id in chosen) chosen - id else chosen + id },
         summarize = { id -> vm.summarize(id) { ok -> if (!ok) scope.launch { snackbar.showSnackbar(summaryFailed) } } },
+        find = find,
     )
     val onSelectAction: (SelectAction) -> Unit = { action ->
         when (action) {
             SelectAction.CLOSE -> selection = emptySet()
-            SelectAction.ALL -> selection = state.notes.mapTo(LinkedHashSet()) { it.note.id }
+            SelectAction.ALL -> selection = state.shown.mapTo(LinkedHashSet()) { it.note.id }
             SelectAction.TAG -> bulk = BulkDialog.TAGS
             SelectAction.MOVE -> bulk = BulkDialog.MOVE
             SelectAction.FAVORITE -> {
@@ -190,32 +242,33 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
     }
     val languages = remember(state.notes) { state.notes.mapNotNullTo(HashSet()) { it.transcript?.language } }
     LaunchedEffect(languages) { vm.checkSummaryLanguages(languages) }
+    val onChatAction: (ChatAction) -> Unit = { action ->
+        when (action) {
+            ChatAction.SELECT_ALL -> onSelectAction(SelectAction.ALL)
+            ChatAction.SEARCH -> vm.openSearch()
+            ChatAction.RENAME -> renaming = true
+            ChatAction.SETTINGS -> settingsOpen = true
+        }
+    }
+    // The handler registered last runs first: back closes the selection before the search.
+    BackHandler(enabled = state.query != null) { vm.closeSearch() }
     BackHandler(enabled = chosen.isNotEmpty()) { selection = emptySet() }
-    ScrollOnLoad(state, focusNoteId, list)
+    ScrollOnLoad(state, rows, focusNoteId, list)
     Scaffold(
         topBar = {
-            if (chosen.isNotEmpty()) {
-                SelectionBar(chosen.size, chosenItems.all { it.note.favorite }, onSelectAction)
-            } else {
-                TopAppBar(
-                    title = { ChatTitle(state, chatId) },
-                    navigationIcon = {
-                        if (showBack) IconButton(onClick = onBack, modifier = Modifier.testTag("back")) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back)) }
-                    },
-                    actions = {
-                        if (state.chat != null) {
-                            IconButton(onClick = { settingsOpen = true }, modifier = Modifier.testTag("chat_settings")) {
-                                Icon(painterResource(R.drawable.ic_tune), stringResource(R.string.chat_settings))
-                            }
-                        }
-                    },
-                )
+            val query = state.query
+            when {
+                chosen.isNotEmpty() -> SelectionBar(chosen.size, chosenItems.all { it.note.favorite }, onSelectAction)
+                query != null -> ChatSearchBar(query, vm)
+                else -> ChatBar(state, chatId, showBack, onBack, onChatAction)
             }
         },
         snackbarHost = { PsstextSnackbarHost(snackbar) },
     ) { padding ->
-        if (state.loaded && state.notes.isEmpty()) {
-            EmptyState(R.drawable.ic_chat, stringResource(R.string.chat_empty), Modifier.padding(padding))
+        when {
+            !state.loaded -> Unit
+            state.notes.isEmpty() -> EmptyState(R.drawable.ic_chat, stringResource(R.string.chat_empty), Modifier.padding(padding))
+            state.shown.isEmpty() -> EmptyState(R.drawable.ic_search, stringResource(R.string.search_no_results), Modifier.padding(padding).testTag("chat_search_empty"))
         }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -223,11 +276,19 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(state.notes, key = { it.note.id }) { NoteBubble(it, state, host) }
+            items(rows, key = { it.key }) { row ->
+                when (row) {
+                    is DayEntry -> DayChip(row)
+                    is NoteEntry -> NoteBubble(row.item, state, host)
+                }
+            }
         }
     }
     state.chat?.takeIf { settingsOpen }?.let {
         ChatSettingsSheet(it, state, vm, onMerged = { settingsOpen = false; onBack() }) { settingsOpen = false }
+    }
+    state.chat?.takeIf { renaming }?.let { chat ->
+        RenameDialog(chat.title, onSave = { vm.rename(it); renaming = false }) { renaming = false }
     }
     dialog?.let { d -> state.notes.firstOrNull { it.note.id == d.noteId }?.let { NoteDialogs(d.kind, it, state, vm) { dialog = null } } }
     bulk?.let { kind ->
@@ -274,19 +335,102 @@ private fun BarAction(tag: String, @StringRes label: Int, @DrawableRes icon: Int
     IconButton(onClick = onClick, modifier = Modifier.testTag(tag)) { Icon(painterResource(icon), stringResource(label)) }
 }
 
-/** Scrolls once per focus to the focused note, else to the newest note. A new note scrolls into view when the list is at the end. */
+/**
+ * Scrolls once per focus and per search to the focused note, else to the newest row. A new row scrolls into view when
+ * the list is at the end. [rows] come from the same state as [state], so the indexes match.
+ */
 @Composable
-private fun ScrollOnLoad(state: ChatUiState, focusNoteId: Long?, list: LazyListState) {
+private fun ScrollOnLoad(state: ChatUiState, rows: List<Entry>, focusNoteId: Long?, list: LazyListState) {
     var count by remember { mutableIntStateOf(0) }
-    LaunchedEffect(state.loaded, focusNoteId) {
+    LaunchedEffect(state.loaded, focusNoteId, state.queryWords) {
         if (!state.loaded) return@LaunchedEffect
-        val index = state.notes.indexOfFirst { it.note.id == focusNoteId }.takeIf { it >= 0 } ?: state.notes.lastIndex
+        val index = rows.indexOfFirst { it is NoteEntry && it.item.note.id == focusNoteId }.takeIf { it >= 0 } ?: rows.lastIndex
         if (index >= 0) list.scrollToItem(index)
     }
-    LaunchedEffect(state.notes.size) {
+    LaunchedEffect(rows.size) {
         val atEnd = (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= count - 1
-        if (count > 0 && state.notes.size > count && atEnd) list.animateScrollToItem(state.notes.lastIndex)
-        count = state.notes.size
+        if (count > 0 && rows.size > count && atEnd) list.animateScrollToItem(rows.lastIndex)
+        count = rows.size
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatBar(state: ChatUiState, chatId: Long?, showBack: Boolean, onBack: () -> Unit, onAction: (ChatAction) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val pick: (ChatAction) -> Unit = {
+        open = false
+        onAction(it)
+    }
+    TopAppBar(
+        title = { ChatTitle(state, chatId) },
+        navigationIcon = { if (showBack) BarAction("back", R.string.back, R.drawable.ic_arrow_back, onBack) },
+        actions = {
+            BarAction("chat_search", R.string.chat_search, R.drawable.ic_search) { onAction(ChatAction.SEARCH) }
+            Box {
+                BarAction("chat_menu", R.string.chat_more, R.drawable.ic_more_vert) { open = true }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.windowTestTags()) {
+                    if (state.notes.isNotEmpty()) MenuItem("chat_select_all", R.string.chat_select_all, R.drawable.ic_done_all) { pick(ChatAction.SELECT_ALL) }
+                    MenuItem("chat_menu_search", R.string.chat_search, R.drawable.ic_search) { pick(ChatAction.SEARCH) }
+                    if (state.chat != null) {
+                        MenuItem("chat_rename", R.string.chat_rename, R.drawable.ic_edit) { pick(ChatAction.RENAME) }
+                        MenuItem("chat_settings", R.string.chat_settings, R.drawable.ic_tune) { pick(ChatAction.SETTINGS) }
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** The field keeps its own text: a round trip through the state flow of the ViewModel can move the cursor while the user types. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatSearchBar(query: String, vm: ChatViewModel) {
+    var text by rememberSaveable { mutableStateOf(query) }
+    val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val change: (String) -> Unit = {
+        text = it
+        vm.search(it)
+    }
+    val none = Color.Transparent
+    TopAppBar(
+        title = {
+            TextField(
+                text,
+                change,
+                Modifier.fillMaxWidth().focusRequester(focus).testTag("chat_search_field"),
+                placeholder = { Text(stringResource(R.string.chat_search_hint)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = none,
+                    unfocusedContainerColor = none,
+                    focusedIndicatorColor = none,
+                    unfocusedIndicatorColor = none,
+                ),
+            )
+        },
+        navigationIcon = { BarAction("chat_search_close", R.string.chat_search_close, R.drawable.ic_arrow_back, vm::closeSearch) },
+        actions = { if (text.isNotEmpty()) BarAction("chat_search_clear", R.string.search_clear, R.drawable.ic_close) { change("") } },
+    )
+}
+
+/** Today, Yesterday, else the weekday and the date in the user locale. DateUtils adds the year only for a different year. */
+@Composable
+private fun DayChip(entry: DayEntry) {
+    val today = LocalDate.now()
+    val label = when (entry.day) {
+        today -> stringResource(R.string.chat_today)
+        today.minusDays(1) -> stringResource(R.string.chat_yesterday)
+        else -> DateUtils.formatDateTime(LocalContext.current, entry.at, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE)
+    }
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("day_${entry.day}"), contentAlignment = Alignment.Center) {
+        Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+            Text(label, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -377,9 +521,9 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
                 if (note.attribution == Attribution.UNCONFIRMED) ConfirmBanner(note.id, state.chat?.title ?: stringResource(R.string.no_chat), host)
                 StatusAction(note, state, host)
                 Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    NoteText(item, words, host.player, fold)
+                    NoteText(item, words, host.player, fold, host.find)
                     if (note.id in state.summarizing) Summarizing(note.id)
-                    t?.summary?.let { Summary(note.id, it) }
+                    t?.summary?.let { Summary(note.id, it, host.find) }
                     if (note.usedFallbackModel && t != null) {
                         Text(stringResource(R.string.chat_used_model, state.modelNames[t.modelId] ?: t.modelId), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -403,8 +547,10 @@ private fun NoteHeader(item: NoteItem, isGroup: Boolean, host: NoteHost, canSumm
         Column(Modifier.weight(1f)) {
             if (isGroup && note.sender != null) Text(note.sender, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${fullTime(context, note.receivedAt)} · ${duration(note.durationMs)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                NoteStatusChip(note.status, Modifier.testTag("note_status_${note.id}"))
+                val time = DateUtils.formatDateTime(context, note.receivedAt, DateUtils.FORMAT_SHOW_TIME)
+                Text(time, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // The text shows that a note is done, so only the other states need a chip.
+                if (note.status != NoteStatus.DONE) NoteStatusChip(note.status, Modifier.testTag("note_status_${note.id}"))
                 if (note.favorite) Icon(painterResource(R.drawable.ic_star_filled), stringResource(R.string.chat_favorite), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
             }
         }
@@ -508,21 +654,32 @@ private fun detailText(note: VoiceNote): String? = when (note.status) {
     else -> null
 }
 
-/** Translation first, the original folded below it (docs/PLAN.md 3). With word times, the original is the seek control. */
+/** [text] with the hits of [find] highlighted. */
 @Composable
-private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer, fold: Fold) {
+private fun found(text: String, find: ParsedQuery?): AnnotatedString {
+    val style = highlightStyle()
+    return remember(text, find, style) { highlighted(text, find?.let { SearchEngine.highlights(text, it) }.orEmpty(), style) }
+}
+
+/**
+ * Translation first, the original folded below it (docs/PLAN.md 3). With word times, the original is the seek control.
+ * A search unfolds the texts, so a hit is never in the hidden part.
+ */
+@Composable
+private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer, fold: Fold, find: ParsedQuery?) {
     val t = item.transcript ?: return
     val note = item.note
     val id = note.id
     val bodyLarge = MaterialTheme.typography.bodyLarge
+    val searching = find != null
     val original = @Composable {
-        Collapsible(fold, expandOn = words != null && player.isPlaying(id)) { lines, onLayout ->
+        Collapsible(fold, expandOn = words != null && player.isPlaying(id), force = searching) { lines, onLayout ->
             val tag = Modifier.testTag("note_text_$id")
             if (words != null) {
                 val position by rememberPosition(player, id)
-                WordText(words, position, { player.seekTo(note, it, play = true) }, tag, lines, onLayout)
+                WordText(words, position, { player.seekTo(note, it, play = true) }, tag, lines, find, onLayout)
             } else {
-                Text(t.text, tag, style = bodyLarge, maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = onLayout)
+                Text(found(t.text, find), tag, style = bodyLarge, maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = onLayout)
             }
         }
     }
@@ -534,8 +691,8 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer
     var open by rememberSaveable(id) { mutableStateOf(false) }
     val translationFold = rememberFold("translation_expand_$id")
     Column {
-        Collapsible(translationFold) { lines, onLayout ->
-            Text(translation, Modifier.testTag("note_translation_$id"), style = bodyLarge, maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = onLayout)
+        Collapsible(translationFold, force = searching) { lines, onLayout ->
+            Text(found(translation, find), Modifier.testTag("note_translation_$id"), style = bodyLarge, maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = onLayout)
         }
         FoldButton(translationFold, Modifier.align(Alignment.End))
     }
@@ -577,13 +734,13 @@ private fun rememberFold(tag: String): Fold {
  * visible. The text is plain (no SelectionContainer), because a long press on the bubble selects the note.
  */
 @Composable
-private fun Collapsible(fold: Fold, expandOn: Boolean = false, text: @Composable (Int, (TextLayoutResult) -> Unit) -> Unit) {
+private fun Collapsible(fold: Fold, expandOn: Boolean = false, force: Boolean = false, text:@Composable (Int, (TextLayoutResult) -> Unit) -> Unit) {
     LaunchedEffect(expandOn) { if (expandOn) fold.open = true }
     DisposableEffect(fold) {
         fold.shown = true
         onDispose { fold.shown = false }
     }
-    text(if (fold.open) Int.MAX_VALUE else COLLAPSED_LINES) { fold.cut = it.hasVisualOverflow }
+    text(if (fold.open || force) Int.MAX_VALUE else COLLAPSED_LINES) { fold.cut = it.hasVisualOverflow }
 }
 
 @Composable
@@ -608,11 +765,11 @@ private fun Summarizing(noteId: Long) {
 }
 
 @Composable
-private fun Summary(noteId: Long, summary: String) {
+private fun Summary(noteId: Long, summary: String, find: ParsedQuery?) {
     Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.chat_summary), style = MaterialTheme.typography.labelLarge)
-            Text(summary, Modifier.testTag("note_summary_$noteId"), style = MaterialTheme.typography.bodyMedium)
+            Text(found(summary, find), Modifier.testTag("note_summary_$noteId"), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

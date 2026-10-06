@@ -19,6 +19,7 @@ class ResolveE2ETest {
         e.type("share_new_name", "Tokio")
         e.tap("share_create")
         e.waitDb(240_000, "SELECT status FROM note") { r -> r.isNotEmpty() && r.all { it["status"] == "DONE" } }
+        e.tap("chat_menu")
         e.tap("chat_settings")
         e.scrollTo("setting_language")
         e.tap("setting_language")
