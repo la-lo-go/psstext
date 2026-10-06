@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
     private var sharedUri by mutableStateOf<Uri?>(null)
     private var openNote by mutableStateOf<AppDestination.Chat?>(null)
     private var unlocked by mutableStateOf(false)
+    private var lockOn = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,6 +64,11 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Content(s: AppSettings) {
+        // A lock turned on in Settings arms when the app leaves the screen, not at once: the user is already in.
+        LaunchedEffect(s.appLock) {
+            if (!s.appLock) unlocked = true
+            lockOn = s.appLock
+        }
         PsstextTheme(s.theme) {
             if (s.appLock && !unlocked) {
                 LockScreen()
@@ -92,7 +98,7 @@ class MainActivity : ComponentActivity() {
     // The lock comes back each time the app leaves the screen.
     override fun onStop() {
         super.onStop()
-        unlocked = false
+        if (lockOn) unlocked = false
     }
 
     private fun handle(intent: Intent?) {
@@ -121,7 +127,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun LockScreen() {
         LaunchedEffect(Unit) { authenticate() }
-        Surface(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
             Column(Modifier.padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(painterResource(R.drawable.ic_lock), null)
                 Text(stringResource(R.string.lock_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
