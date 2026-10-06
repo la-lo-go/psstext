@@ -44,3 +44,7 @@ Gradle runs one connected test task for each project at a time. To run on a seco
 | The x86_64 emulators run the arm64 libraries through ARM translation. | RTF values are much higher than on a phone. |
 | onnxruntime 1.23 and later crash under ARM translation (ENGINE-FAILURES.md E14). | sherpa-onnx is pinned to v1.12.29. |
 | The ML Kit translation native code aborts under ARM translation on the API 31 image (T5). | E2E-TRANSLATE is skipped on API 31 with a reason in its report. It runs on API 36. |
+
+## Demo data for UI review
+
+`python scripts/seed-demo.py [serial]` replaces the chats, notes, transcripts, and tags of the debug app with fake data. It uses no audio and no real transcription. Use it for screenshots and design reviews only. The app must have run once on the device, so that Room has made the schema. Notes in the states QUEUED or RUNNING go to FAILED when the worker runs, because the audio files do not exist.
