@@ -2,6 +2,7 @@ package dev.lalogo.psstext.ui.chat
 
 import android.content.Context
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -22,13 +23,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -48,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -56,6 +62,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.lalogo.psstext.R
+import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.ui.components.PlayToggle
 import dev.lalogo.psstext.data.db.VoiceNote
 import dev.lalogo.psstext.engine.TimedWord
@@ -64,6 +71,8 @@ import dev.lalogo.psstext.search.SearchEngine
 import dev.lalogo.psstext.ui.components.duration
 import dev.lalogo.psstext.ui.components.highlightStyle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 import kotlinx.serialization.json.Json
 import kotlin.math.abs
 
@@ -80,10 +89,36 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
         private set
     var positionMs by mutableLongStateOf(0L)
         private set
+
+    /** The playback speed for every note (docs/PLAYER-FAILURES.md P5). [onSpeedChange] saves it. */
+    var speed by mutableFloatStateOf(1f)
+        private set
+    var onSpeedChange: (Float) -> Unit = {}
     private var player: MediaPlayer? = null
     private var seeking = false
 
     fun isPlaying(id: Long) = playing && noteId == id
+
+    /** Sets the speed from the saved value. It does not save it again. */
+    fun loadSpeed(value: Float) {
+        speed = value
+    }
+
+    /** P1: a paused player keeps the speed for its next start. A playing player changes at once. */
+    fun changeSpeed(value: Float) {
+        speed = value
+        onSpeedChange(value)
+        if (playing) player?.let(::applySpeed)
+    }
+
+    /** P2: a device that refuses the speed goes back to 1x. P6: the pitch stays at 1.0. */
+    private fun applySpeed(p: MediaPlayer) {
+        val ok = runCatching { p.playbackParams = PlaybackParams().setSpeed(speed).setPitch(1f) }.isSuccess
+        if (!ok) {
+            speed = 1f
+            onSpeedChange(1f)
+        }
+    }
 
     fun positionOf(id: Long) = if (noteId == id) positionMs else 0L
 
@@ -125,6 +160,7 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
             p.seekTo(0)
         }
         p.start()
+        applySpeed(p)
         playing = true
     }
 
@@ -190,7 +226,13 @@ private const val MAX_DRIFT_MS = 1000L
 fun rememberChatPlayer(key: Any?, onFail: (Long) -> Unit): ChatPlayer {
     val context = LocalContext.current.applicationContext
     val fail by rememberUpdatedState(onFail)
+    val settings: SettingsRepository = koinInject()
+    val scope = rememberCoroutineScope()
     val player = remember(key) { ChatPlayer(context) { fail(it) } }
+    LaunchedEffect(player) {
+        player.loadSpeed(settings.current().playbackSpeed)
+        player.onSpeedChange = { scope.launch { settings.setPlaybackSpeed(it) } }
+    }
     DisposableEffect(player) { onDispose { player.release() } }
     LaunchedEffect(player, player.playing) { player.track() }
     return player
@@ -331,11 +373,36 @@ fun PlayerBar(note: VoiceNote, player: ChatPlayer, modifier: Modifier = Modifier
                     Text(stringResource(R.string.chat_audio_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     Text("${duration(position)} / ${duration(note.durationMs)}", style = MaterialTheme.typography.labelMedium)
+                    SpeedChip(player.speed, "speed_${note.id}") { player.changeSpeed(nextSpeed(player.speed)) }
                 }
                 Spacer(Modifier.weight(1f))
                 trailing()
             }
         }
+    }
+}
+
+/** The speeds that one tap cycles through (docs/PLAYER-FAILURES.md P7). */
+val PLAYBACK_SPEEDS = listOf(1f, 1.5f, 2f, 2.5f, 3f)
+
+fun nextSpeed(current: Float): Float = PLAYBACK_SPEEDS[(PLAYBACK_SPEEDS.indexOfFirst { it >= current - SPEED_EPS }.takeIf { it >= 0 }?.plus(1) ?: 0) % PLAYBACK_SPEEDS.size]
+
+private const val SPEED_EPS = 0.01f
+
+fun speedLabel(speed: Float): String = if (speed % 1f == 0f) "${speed.toInt()}×" else "$speed×"
+
+/** The speed of every note. One tap goes to the next speed. */
+@Composable
+private fun SpeedChip(speed: Float, tag: String, onClick: () -> Unit) {
+    val label = speedLabel(speed)
+    val description = stringResource(R.string.chat_playback_speed, label)
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (speed == 1f) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.testTag(tag).semantics { contentDescription = description },
+    ) {
+        Text(label, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
     }
 }
 

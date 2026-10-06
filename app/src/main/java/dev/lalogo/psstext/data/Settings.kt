@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -42,6 +43,7 @@ data class AppSettings(
     val wifiOnly: Boolean = true,
     val appLock: Boolean = false,
     val notifyText: NotifyText = NotifyText.FULL,
+    val playbackSpeed: Float = 1f,
     val appearance: Appearance = Appearance(),
     val grants: Map<String, SourceGrant> = emptyMap(),
 )
@@ -60,6 +62,7 @@ class SettingsRepository(private val context: Context) {
         val wifiOnly = booleanPreferencesKey("wifi_only")
         val appLock = booleanPreferencesKey("app_lock")
         val notifyText = stringPreferencesKey("notify_text")
+        val playbackSpeed = floatPreferencesKey("playback_speed")
         val theme = stringPreferencesKey("theme")
         val dynamicColor = booleanPreferencesKey("dynamic_color")
         val accent = longPreferencesKey("accent")
@@ -82,6 +85,7 @@ class SettingsRepository(private val context: Context) {
         wifiOnly = p[Keys.wifiOnly] ?: true,
         appLock = p[Keys.appLock] ?: false,
         notifyText = p[Keys.notifyText]?.let { runCatching { NotifyText.valueOf(it) }.getOrNull() } ?: NotifyText.FULL,
+        playbackSpeed = p[Keys.playbackSpeed] ?: 1f,
         appearance = readAppearance(p),
         grants = Sources.all.mapNotNull { s -> p[Keys.grantUri(s.id)]?.let { s.id to SourceGrant(it, p[Keys.grantSince(s.id)] ?: 0L) } }.toMap(),
     )
@@ -102,6 +106,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setWifiOnly(on: Boolean) = context.store.edit { it[Keys.wifiOnly] = on }
     suspend fun setAppLock(on: Boolean) = context.store.edit { it[Keys.appLock] = on }
     suspend fun setNotifyText(mode: NotifyText) = context.store.edit { it[Keys.notifyText] = mode.name }
+    suspend fun setPlaybackSpeed(speed: Float) = context.store.edit { it[Keys.playbackSpeed] = speed }
     suspend fun setTheme(mode: ThemeMode) = context.store.edit { it[Keys.theme] = mode.name }
     suspend fun setDynamicColor(on: Boolean) = context.store.edit { it[Keys.dynamicColor] = on }
     suspend fun setAccent(argb: Long?) = context.store.edit { p -> argb?.let { p[Keys.accent] = it } ?: p.remove(Keys.accent) }
