@@ -1,0 +1,56 @@
+{
+  "whistle\/es": {
+    "metric": "wer",
+    "clips": 5,
+    "meanError": 0.07155555555555555,
+    "meanRtf": 0.32918231066803993
+  },
+  "whistle\/en": {
+    "metric": "wer",
+    "clips": 4,
+    "meanError": 0.2571428571428572,
+    "meanRtf": 0.20851689743178048
+  },
+  "whistle\/de": {
+    "metric": "wer",
+    "clips": 3,
+    "meanError": 0.2255952380952381,
+    "meanRtf": 0.273762090114583
+  },
+  "whistle\/fr": {
+    "metric": "wer",
+    "clips": 3,
+    "meanError": 0.1391304347826087,
+    "meanRtf": 0.3912685809985823
+  },
+  "whistle\/it": {
+    "metric": "wer",
+    "clips": 2,
+    "meanError": 0.06349206349206349,
+    "meanRtf": 0.2900319991667091
+  },
+  "canary-180m-flash-int8\/es": {
+    "metric": "wer",
+    "clips": 5,
+    "meanError": 0.019333333333333334,
+    "meanRtf": 3.2202395641018713
+  },
+  "canary-180m-flash-int8\/en": {
+    "metric": "wer",
+    "clips": 4,
+    "meanError": 0.22380952380952382,
+    "meanRtf": 2.0915039964394473
+  },
+  "canary-180m-flash-int8\/de": {
+    "metric": "wer",
+    "clips": 3,
+    "meanError": 0.047619047619047616,
+    "meanRtf": 2.534006177526154
+  },
+  "canary-180m-flash-int8\/fr": {
+    "metric": "wer",
+    "clips": 3,
+    "meanError": 0.09963768115942029,
+    "meanRtf": 3.289637730252293
+  }
+}

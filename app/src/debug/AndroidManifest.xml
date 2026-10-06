@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug only: the E2E harness starts the corpus benchmark (E2E-WER) with adb shell am broadcast. -->
+        <receiver android:name=".debug.BenchmarkReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="dev.lalogo.psstext.debug.BENCHMARK" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
