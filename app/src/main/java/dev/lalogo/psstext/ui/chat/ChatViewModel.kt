@@ -1,0 +1,142 @@
+package dev.lalogo.psstext.ui.chat
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.lalogo.psstext.data.NoteRepository
+import dev.lalogo.psstext.data.SettingsRepository
+import dev.lalogo.psstext.data.db.AppDatabase
+import dev.lalogo.psstext.data.db.Chat
+import dev.lalogo.psstext.data.db.NoteItem
+import dev.lalogo.psstext.data.db.NoteStatus
+import dev.lalogo.psstext.data.db.Tag
+import dev.lalogo.psstext.engine.Catalog
+import dev.lalogo.psstext.ui.components.languageName
+import dev.lalogo.psstext.engine.CatalogModel
+import dev.lalogo.psstext.engine.offerFor
+import dev.lalogo.psstext.engine.phoneLanguage
+import dev.lalogo.psstext.models.DownloadState
+import dev.lalogo.psstext.models.ModelManager
+import dev.lalogo.psstext.translate.Translator
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.module
+
+enum class TranslationPrep { IDLE, RUNNING, READY, FAILED }
+
+data class ChatUiState(
+    val loaded: Boolean = false,
+    val chat: Chat? = null,
+    val notes: List<NoteItem> = emptyList(),
+    val chats: List<Chat> = emptyList(),
+    val tags: List<Tag> = emptyList(),
+    /** Bundled and installed models: the choices for re-transcribe and the model lock. */
+    val models: List<CatalogModel> = emptyList(),
+    val languages: List<String> = emptyList(),
+    val modelNames: Map<String, String> = emptyMap(),
+    /** Needed language (VoiceNote.detail of NEEDS_MODEL) to the smallest model to download for it. */
+    val offers: Map<String, CatalogModel> = emptyMap(),
+    /** Models with a queued or running download. */
+    val downloading: Set<String> = emptySet(),
+    val translation: TranslationPrep = TranslationPrep.IDLE,
+)
+
+private data class Content(val chat: Chat?, val notes: List<NoteItem>, val chats: List<Chat>, val tags: List<Tag>)
+
+/** [chatId] null shows the notes with no chat. */
+class ChatViewModel(
+    private val chatId: Long?,
+    private val repo: NoteRepository,
+    private val settings: SettingsRepository,
+    private val catalog: Catalog,
+    private val models: ModelManager,
+    private val translator: Translator,
+    db: AppDatabase,
+) : ViewModel() {
+    private val prep = MutableStateFlow(TranslationPrep.IDLE)
+
+    private val content: Flow<Content> = combine(
+        chatId?.let(repo.chats::observe) ?: flowOf(null),
+        chatId?.let(repo.notes::observeChat) ?: repo.notes.observeUnassigned(),
+        repo.chats.observeAll(),
+        repo.tags.observeAll(),
+    ) { chat, notes, chats, tags -> Content(chat, notes, chats, tags) }
+
+    private val base = ChatUiState(
+        languages = catalog.models.flatMap { it.languages }.distinct().let { all ->
+            val preferred = catalog.models.filter { it.bundled }.flatMap { it.languages }.toSet() + phoneLanguage()
+            all.sortedWith(compareBy({ it !in preferred }, ::languageName))
+        },
+        modelNames = catalog.models.associate { it.id to it.name },
+    )
+
+    val state: StateFlow<ChatUiState> = combine(content, db.models().observe(), models.observe(), prep) { c, installed, downloads, p ->
+        val ids = installed.mapTo(HashSet()) { it.modelId }
+        base.copy(
+            loaded = true,
+            chat = c.chat,
+            notes = c.notes,
+            chats = c.chats,
+            tags = c.tags,
+            models = catalog.models.filter { it.bundled || it.id in ids },
+            offers = neededLanguages(c.notes).mapNotNull { lang -> offerFor(catalog.models, ids, lang)?.let { lang to it } }.toMap(),
+            downloading = downloads.filterValues { it !is DownloadState.Failed }.keys,
+            translation = p,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), base)
+
+    private fun neededLanguages(notes: List<NoteItem>): Set<String> =
+        notes.mapNotNullTo(HashSet()) { item -> item.note.detail?.takeIf { item.note.status == NoteStatus.NEEDS_MODEL } }
+
+    private fun act(block: suspend () -> Unit) {
+        viewModelScope.launch { block() }
+    }
+
+    fun setFavorite(noteId: Long, on: Boolean) = act { repo.setFavorite(noteId, on) }
+    fun addTag(noteId: Long, name: String) = act { repo.addTag(noteId, name) }
+    fun removeTag(noteId: Long, tagId: Long) = act { repo.removeTag(noteId, tagId) }
+    fun edit(noteId: Long, text: String) = act { repo.editText(noteId, text) }
+    fun undoEdit(noteId: Long) = act { repo.undoEdit(noteId) }
+    fun retranscribe(noteId: Long, modelId: String?, language: String?) = repo.retranscribe(noteId, modelId, language)
+    fun move(noteId: Long, toChatId: Long?) = act { repo.move(noteId, toChatId) }
+    fun confirm(noteId: Long) = act { repo.confirm(noteId) }
+    fun trash(noteId: Long) = act { repo.trash(noteId) }
+    fun restore(noteId: Long) = act { repo.restore(noteId) }
+    fun transcribeSkipped(noteId: Long) = act { repo.transcribeSkipped(noteId) }
+    fun download(modelId: String) = act { models.download(modelId, allowMetered = false) }
+
+    /** Play failed or the file is gone: keep the text, disable play. */
+    fun fileMissing(noteId: Long) = act { repo.notes.setFileMissing(noteId, true) }
+
+    /** Reads the chat again from the database, so two fast changes do not overwrite each other. */
+    fun updateChat(change: (Chat) -> Chat) = act {
+        val id = chatId ?: return@act
+        repo.chats.get(id)?.let { repo.updateChat(change(it)) }
+    }
+
+    fun setTranslate(on: Boolean) {
+        updateChat { it.copy(translateOn = on) }
+        if (on) prepareTranslation() else prep.value = TranslationPrep.IDLE
+    }
+
+    /** Jobs never download language models (Translator.translate), so the switch downloads them now. */
+    fun prepareTranslation() = act {
+        prep.value = TranslationPrep.RUNNING
+        val s = settings.current()
+        // Source languages: the chat lock, else the languages found in the notes of this chat, else the global or phone language.
+        val found = state.value.notes.mapNotNull { it.transcript?.language }.distinct()
+        val sources = listOfNotNull(state.value.chat?.languageLock).ifEmpty { found }.ifEmpty { listOf(s.globalLanguage ?: phoneLanguage()) }
+        val to = s.translateTarget ?: phoneLanguage()
+        prep.value = if (sources.all { translator.prepare(it, to, s.wifiOnly) }) TranslationPrep.READY else TranslationPrep.FAILED
+    }
+}
+
+val chatModule = module {
+    viewModel { (chatId: Long?) -> ChatViewModel(chatId, get(), get(), get(), get(), get(), get()) }
+}

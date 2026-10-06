@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Psstext</string>
+    <string name="channel_transcriptions">Transcriptions</string>
+    <string name="channel_work">Background work</string>
+    <string name="no_chat">No chat</string>
+    <string name="no_speech">No speech found</string>
+    <string name="notify_new_from">New transcription from %1$s</string>
+    <string name="notify_needs_model_title">A model for %1$s is necessary</string>
+    <string name="notify_download_model">Download %1$s</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_share">Share</string>
+    <string name="transcribing">Transcribing a voice note</string>
+    <string name="lock_title">Psstext is locked</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="download_channel_name">Model downloads</string>
+    <string name="download_notification_text">Downloading… %1$d%%</string>
+    <string name="download_cancel">Cancel</string>
+    <string name="download_error_network">Network error. Try again.</string>
+    <string name="download_error_storage">Not enough storage.</string>
+    <string name="download_error_html">The server sent a web page, not the model. Check your network.</string>
+    <string name="download_error_sha">The file is damaged. Try again.</string>
+    <string name="download_error_length">The file size is wrong.</string>
+    <string name="download_error_http">Server error %1$s.</string>
+</resources>

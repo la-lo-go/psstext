@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_transcriptions">Transcripciones</string>
+    <string name="channel_work">Trabajo en segundo plano</string>
+    <string name="no_chat">Sin chat</string>
+    <string name="no_speech">No se encontró voz</string>
+    <string name="notify_new_from">Nueva transcripción de %1$s</string>
+    <string name="notify_needs_model_title">Hace falta un modelo para %1$s</string>
+    <string name="notify_download_model">Descargar %1$s</string>
+    <string name="action_copy">Copiar</string>
+    <string name="action_share">Compartir</string>
+    <string name="transcribing">Transcribiendo una nota de voz</string>
+    <string name="lock_title">Psstext está bloqueado</string>
+    <string name="lock_unlock">Desbloquear</string>
+    <string name="back">Atrás</string>
+    <string name="cancel">Cancelar</string>
+    <string name="ok">Aceptar</string>
+    <string name="download_channel_name">Descargas de modelos</string>
+    <string name="download_notification_text">Descargando… %1$d%%</string>
+    <string name="download_cancel">Cancelar</string>
+    <string name="download_error_network">Error de red. Inténtalo de nuevo.</string>
+    <string name="download_error_storage">No hay espacio suficiente.</string>
+    <string name="download_error_html">El servidor envió una página web, no el modelo. Revisa tu red.</string>
+    <string name="download_error_sha">El archivo está dañado. Inténtalo de nuevo.</string>
+    <string name="download_error_length">El tamaño del archivo es incorrecto.</string>
+    <string name="download_error_http">Error del servidor %1$s.</string>
+</resources>

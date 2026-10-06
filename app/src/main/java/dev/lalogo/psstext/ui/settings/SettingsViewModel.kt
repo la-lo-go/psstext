@@ -1,0 +1,197 @@
+package dev.lalogo.psstext.ui.settings
+
+import android.content.Context
+import android.content.Intent
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricManager.Authenticators
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.google.mlkit.nl.translate.TranslateLanguage
+import dev.lalogo.psstext.backup.BackupManager
+import dev.lalogo.psstext.backup.RestoreResult
+import dev.lalogo.psstext.data.AppSettings
+import dev.lalogo.psstext.data.BatteryMode
+import dev.lalogo.psstext.data.SettingsRepository
+import dev.lalogo.psstext.data.Source
+import dev.lalogo.psstext.data.Sources
+import dev.lalogo.psstext.data.ThemeMode
+import dev.lalogo.psstext.data.db.AppDatabase
+import dev.lalogo.psstext.engine.Catalog
+import dev.lalogo.psstext.engine.phoneLanguage
+import dev.lalogo.psstext.engine.CatalogModel
+import dev.lalogo.psstext.ui.onboarding.Access
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.module
+import java.io.IOException
+
+val settingsModule = module {
+    single { BackupManager(androidContext(), get(), get()) }
+    viewModelOf(::SettingsViewModel)
+}
+
+enum class SettingsMessage {
+    EXPORTED, BACKED_UP, RESTORED, WRITE_FAILED, FOLDER_REFUSED,
+    RESTORE_FORMAT, RESTORE_VERSION, RESTORE_INVALID, RESTORE_DATA, RESTORE_IO,
+}
+
+data class SettingsUiState(
+    val settings: AppSettings = AppSettings(),
+    val models: List<CatalogModel> = emptyList(),
+    val languages: List<String> = emptyList(),
+    val targets: List<String> = emptyList(),
+    val sources: List<Source> = emptyList(),
+    val listenerGranted: Boolean = false,
+    val canLock: Boolean = false,
+    val busy: Boolean = false,
+    val message: SettingsMessage? = null,
+)
+
+sealed interface SettingsAction {
+    /** Changes of one stored setting. */
+    sealed interface Pref : SettingsAction
+    data class SetDefaultModel(val id: String) : Pref
+    data class SetLanguage(val code: String?) : Pref
+    data class SetTarget(val code: String?) : Pref
+    data class SetBattery(val mode: BatteryMode) : Pref
+    data class SetWifiOnly(val on: Boolean) : Pref
+    data class SetAppLock(val on: Boolean) : Pref
+    data class SetTheme(val mode: ThemeMode) : Pref
+
+    /** Access, files, and screen events. */
+    sealed interface Data : SettingsAction
+    data class FolderPicked(val source: Source, val uri: Uri) : Data
+    data class RemoveFolder(val source: Source) : Data
+    data class Export(val uri: Uri) : Data
+    data class Backup(val uri: Uri) : Data
+    data class Restore(val uri: Uri) : Data
+    data object Refresh : Data
+    data object MessageShown : Data
+}
+
+private data class LocalState(val listenerGranted: Boolean = false, val canLock: Boolean = false, val busy: Boolean = false, val message: SettingsMessage? = null)
+
+class SettingsViewModel(
+    private val context: Context,
+    private val settings: SettingsRepository,
+    private val backup: BackupManager,
+    catalog: Catalog,
+    db: AppDatabase,
+) : ViewModel() {
+    private val local = MutableStateFlow(LocalState())
+    // Languages of the bundled model and the phone language come first: they are the likely choices.
+    private val preferred = catalog.models.filter { it.bundled }.flatMap { it.languages }.toSet() + phoneLanguage()
+    private val languages = catalog.models.flatMap { it.languages }.distinct().sortedWith(compareBy({ it !in preferred }, ::languageName))
+    private val targets = TranslateLanguage.getAllLanguages().sortedWith(compareBy({ it !in preferred }, ::languageName))
+
+    val state: StateFlow<SettingsUiState> = combine(local, settings.settings, db.models().observe()) { l, s, installed ->
+        val ids = installed.map { it.modelId }.toSet()
+        SettingsUiState(
+            settings = s,
+            models = catalog.models.filter { it.bundled || it.id in ids },
+            languages = languages,
+            targets = targets,
+            sources = Sources.all.filter { it == Sources.WHATSAPP || it.id in s.grants || it.isInstalled(context) },
+            listenerGranted = l.listenerGranted,
+            canLock = l.canLock,
+            busy = l.busy,
+            message = l.message,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), SettingsUiState())
+
+    fun onAction(action: SettingsAction) {
+        when (action) {
+            is SettingsAction.Pref -> viewModelScope.launch { pref(action) }
+            is SettingsAction.Data -> data(action)
+        }
+    }
+
+    private suspend fun pref(action: SettingsAction.Pref) {
+        when (action) {
+            is SettingsAction.SetDefaultModel -> settings.setDefaultModel(action.id)
+            is SettingsAction.SetLanguage -> settings.setGlobalLanguage(action.code)
+            is SettingsAction.SetTarget -> settings.setTranslateTarget(action.code)
+            is SettingsAction.SetBattery -> settings.setBatteryMode(action.mode)
+            is SettingsAction.SetWifiOnly -> settings.setWifiOnly(action.on)
+            // The lock needs a biometric or a screen lock on the phone. Turning it off is always possible.
+            is SettingsAction.SetAppLock -> if (!action.on || canLock()) settings.setAppLock(action.on)
+            is SettingsAction.SetTheme -> settings.setTheme(action.mode)
+        }
+    }
+
+    private fun data(action: SettingsAction.Data) {
+        when (action) {
+            is SettingsAction.FolderPicked -> viewModelScope.launch { pickFolder(action.source, action.uri) }
+            is SettingsAction.RemoveFolder -> viewModelScope.launch {
+                settings.current().grants[action.source.id]?.let { Access.removeFolder(context, settings, action.source, it.treeUri) }
+            }
+            is SettingsAction.Export -> runFile(SettingsMessage.EXPORTED) { backup.export(action.uri) }
+            is SettingsAction.Backup -> runFile(SettingsMessage.BACKED_UP) { backup.backup(action.uri) }
+            is SettingsAction.Restore -> restore(action.uri)
+            SettingsAction.Refresh -> local.update { it.copy(listenerGranted = Access.listenerGranted(context), canLock = canLock()) }
+            SettingsAction.MessageShown -> local.update { it.copy(message = null) }
+        }
+    }
+
+    /** A new folder replaces the old grant. Release the old permission: the system keeps a limited number of them. */
+    private suspend fun pickFolder(source: Source, uri: Uri) {
+        val old = settings.current().grants[source.id]?.treeUri
+        if (!Access.grantFolder(context, settings, source, uri)) {
+            local.update { it.copy(message = SettingsMessage.FOLDER_REFUSED) }
+            return
+        }
+        if (old != null && old != uri.toString()) runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(old), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    }
+
+    /** docs/BACKUP-FAILURES.md B2, B3: a failed write shows one message. */
+    private fun runFile(success: SettingsMessage, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            local.update { it.copy(busy = true) }
+            val message = try {
+                block()
+                success
+            } catch (e: IOException) {
+                SettingsMessage.WRITE_FAILED
+            } catch (e: SecurityException) {
+                SettingsMessage.WRITE_FAILED
+            } catch (e: IllegalArgumentException) {
+                SettingsMessage.WRITE_FAILED
+            }
+            local.update { it.copy(busy = false, message = message) }
+        }
+    }
+
+    private fun restore(uri: Uri) {
+        viewModelScope.launch {
+            local.update { it.copy(busy = true) }
+            val message = restoreMessage(backup.restore(uri))
+            local.update { it.copy(busy = false, message = message) }
+        }
+    }
+
+    private fun canLock(): Boolean = context.getSystemService(BiometricManager::class.java)
+        ?.canAuthenticate(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
+
+    private companion object {
+        const val STOP_MS = 5_000L
+    }
+}
+
+private fun restoreMessage(result: RestoreResult): SettingsMessage = when (result) {
+    is RestoreResult.Ok -> SettingsMessage.RESTORED
+    is RestoreResult.Error -> when (result.code) {
+        "format" -> SettingsMessage.RESTORE_FORMAT
+        "version" -> SettingsMessage.RESTORE_VERSION
+        "data" -> SettingsMessage.RESTORE_DATA
+        "io" -> SettingsMessage.RESTORE_IO
+        else -> SettingsMessage.RESTORE_INVALID
+    }
+}

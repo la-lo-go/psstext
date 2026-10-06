@@ -1,0 +1,141 @@
+package dev.lalogo.psstext.ui.home
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.lalogo.psstext.data.NoteRepository
+import dev.lalogo.psstext.data.SettingsRepository
+import dev.lalogo.psstext.data.SourceGrant
+import dev.lalogo.psstext.data.Sources
+import dev.lalogo.psstext.data.db.Chat
+import dev.lalogo.psstext.data.db.ChatSummary
+import dev.lalogo.psstext.ingest.ScanScheduler
+import dev.lalogo.psstext.search.QueryParser
+import dev.lalogo.psstext.search.QueryToken
+import dev.lalogo.psstext.search.SearchEngine
+import dev.lalogo.psstext.search.SearchResult
+import dev.lalogo.psstext.ui.share.shareModule
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.module
+
+/** [result] belongs to [query]. Null [result]: the search failed. */
+data class Found(val query: String, val result: SearchResult?)
+
+data class HomeUiState(
+    val loaded: Boolean = false,
+    val query: String = "",
+    val tokens: List<QueryToken> = emptyList(),
+    val pinned: List<ChatSummary> = emptyList(),
+    val others: List<ChatSummary> = emptyList(),
+    val unassigned: Int = 0,
+    val unassignedActions: Int = 0,
+    val needsGrant: Boolean = false,
+    val found: Found? = null,
+    val pickUri: Uri? = null,
+) {
+    val searching: Boolean get() = query.isNotBlank() && found?.query != query
+}
+
+private data class ChatsPart(val summaries: List<ChatSummary>, val unassigned: Int, val actions: Int, val needsGrant: Boolean)
+
+/** Operators the "add filter" chips offer. Operator names stay English in all UI languages (docs/PLAN.md 8.2). */
+val FILTER_SUGGESTIONS = listOf("is:fav", "is:unconfirmed", "is:translated", "is:failed", "is:edited", "since:today", "since:7d", "dur:>60", "dur:<30")
+
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+class HomeViewModel(
+    private val app: Application,
+    private val repo: NoteRepository,
+    private val settings: SettingsRepository,
+    private val search: SearchEngine,
+) : ViewModel() {
+    private val queryFlow = MutableStateFlow("")
+    private val pick = MutableStateFlow<Uri?>(null)
+
+    /** The text field reads this flow directly: the combined state comes one dispatch later. */
+    val query: StateFlow<String> = queryFlow.asStateFlow()
+
+    private val found: Flow<Found?> = queryFlow.debounce(SEARCH_DEBOUNCE_MS)
+        .mapLatest { q -> if (q.isBlank()) null else Found(q, runCatching { search.search(q) }.getOrNull()) }
+        .onStart { emit(null) }
+
+    private val chats: Flow<ChatsPart> = combine(
+        repo.chats.observeSummaries(archived = false),
+        repo.chats.observeUnassignedCount(),
+        repo.chats.observeUnassignedActionCount(),
+        settings.settings,
+    ) { summaries, unassigned, actions, s -> ChatsPart(summaries, unassigned, actions, s.onboardingDone && s.grants.isEmpty()) }
+
+    val state: StateFlow<HomeUiState> = combine(chats, queryFlow, found, pick) { c, q, f, p ->
+        HomeUiState(
+            loaded = true,
+            tokens = QueryParser.parse(q).tokens.filter { it.operator != null || !it.valid },
+            pinned = c.summaries.filter { it.chat.pinned },
+            others = c.summaries.filter { !it.chat.pinned },
+            unassigned = c.unassigned,
+            unassignedActions = c.actions,
+            needsGrant = c.needsGrant,
+            query = q,
+            found = f.takeIf { q.isNotBlank() },
+            pickUri = p,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+
+    fun setQuery(q: String) {
+        queryFlow.value = q
+    }
+
+    fun removeToken(token: QueryToken) = setQuery(QueryParser.remove(queryFlow.value, token))
+
+    fun addFilter(operator: String) = setQuery(QueryParser.add(queryFlow.value, operator))
+
+    fun setPinned(chat: Chat, on: Boolean) {
+        viewModelScope.launch { repo.updateChat(chat.copy(pinned = on)) }
+    }
+
+    fun setArchived(chat: Chat, on: Boolean) {
+        viewModelScope.launch { repo.updateChat(chat.copy(archived = on)) }
+    }
+
+    /** The scan ignores files older than the grant time, so the first grant does not transcribe the full history. */
+    fun folderPicked(uri: Uri) {
+        if (runCatching { app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }.isFailure) return
+        viewModelScope.launch {
+            settings.setGrant(Sources.WHATSAPP.id, SourceGrant(uri.toString(), System.currentTimeMillis()))
+            ScanScheduler.enqueue(app)
+        }
+    }
+
+    /** Best effort: some providers give no persistable grant. The note then keeps the URI until the grant ends. */
+    fun filePicked(uri: Uri) {
+        runCatching { app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        pick.value = uri
+    }
+
+    fun dismissPick() {
+        pick.value = null
+    }
+
+    private companion object {
+        const val SEARCH_DEBOUNCE_MS = 250L
+    }
+}
+
+val homeModule = module {
+    includes(shareModule)
+    viewModelOf(::HomeViewModel)
+}

@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home -->
+    <string name="home_menu">Más opciones</string>
+    <string name="home_menu_models">Modelos</string>
+    <string name="home_menu_tags">Etiquetas</string>
+    <string name="home_menu_archive">Archivo</string>
+    <string name="home_menu_trash">Papelera</string>
+    <string name="home_menu_stats">Estadísticas</string>
+    <string name="home_menu_settings">Ajustes</string>
+    <string name="home_transcribe_file">Transcribir un archivo</string>
+    <string name="home_grant_title">Elige la carpeta de notas de voz</string>
+    <string name="home_grant_body">Psstext necesita acceso a la carpeta de notas de voz de WhatsApp para transcribir las notas nuevas automáticamente.</string>
+    <string name="home_grant_button">Elegir carpeta</string>
+    <string name="home_pinned">Fijados</string>
+    <string name="home_chats">Chats</string>
+    <string name="home_pin">Fijar</string>
+    <string name="home_unpin">Dejar de fijar</string>
+    <string name="home_archive">Archivar</string>
+    <string name="home_archived">Chat archivado</string>
+    <string name="home_undo">Deshacer</string>
+    <string name="home_no_text">Aún sin texto</string>
+    <string name="home_no_chat_hint">Notas sin chat</string>
+    <string name="home_empty">Aún no hay notas de voz. Las notas de voz nuevas de WhatsApp aparecen aquí.</string>
+    <plurals name="home_needs_action">
+        <item quantity="one">%1$d nota necesita una acción</item>
+        <item quantity="many">%1$d notas necesitan una acción</item>
+        <item quantity="other">%1$d notas necesitan una acción</item>
+    </plurals>
+
+    <!-- Search -->
+    <string name="search_hint">Buscar notas de voz</string>
+    <string name="search_clear">Borrar búsqueda</string>
+    <string name="search_add_filter">Añadir filtro</string>
+    <string name="search_remove_filter">Quitar filtro %1$s</string>
+    <string name="search_invalid_filter">Filtro no válido</string>
+    <string name="search_no_results">Sin resultados</string>
+    <string name="search_failed">La búsqueda ha fallado. Inténtalo de nuevo.</string>
+    <string name="search_similar">Resultados parecidos</string>
+    <string name="search_similar_words">Palabras parecidas: %1$s</string>
+
+    <!-- Share -->
+    <string name="share_title">¿Para qué chat transcribir?</string>
+    <string name="share_new_chat">Nombre del chat nuevo</string>
+    <string name="share_create">Crear</string>
+    <string name="share_no_chat_hint">Dejar la nota sin chat</string>
+
+    <!-- Chat -->
+    <string name="chat_settings">Ajustes del chat</string>
+    <string name="chat_empty">No hay notas en este chat</string>
+    <string name="chat_note_actions">Acciones de la nota</string>
+    <string name="chat_favorite">Favorita</string>
+    <string name="chat_action_copy">Copiar</string>
+    <string name="chat_action_share">Compartir</string>
+    <string name="chat_action_favorite">Añadir a favoritas</string>
+    <string name="chat_action_unfavorite">Quitar de favoritas</string>
+    <string name="chat_action_tags">Etiquetas</string>
+    <string name="chat_action_edit">Editar texto</string>
+    <string name="chat_action_undo_edit">Deshacer edición</string>
+    <string name="chat_action_retranscribe">Transcribir de nuevo</string>
+    <string name="chat_action_move">Mover a otro chat</string>
+    <string name="chat_action_delete">Eliminar</string>
+    <string name="chat_trashed">Nota movida a la papelera</string>
+    <string name="chat_undo">Deshacer</string>
+    <string name="chat_from_chat">¿De %1$s?</string>
+    <string name="chat_confirm">Confirmar</string>
+    <string name="chat_change">Cambiar</string>
+    <string name="chat_status_queued">En espera</string>
+    <string name="chat_status_running">Transcribiendo</string>
+    <string name="chat_status_done">Transcrita</string>
+    <string name="chat_status_failed">Error</string>
+    <string name="chat_status_needs_model">Necesita un modelo</string>
+    <string name="chat_status_skipped">Sin transcribir</string>
+    <string name="chat_detail_corrupt">El archivo de audio está dañado.</string>
+    <string name="chat_detail_empty">El archivo de audio no tiene sonido.</string>
+    <string name="chat_detail_missing">El archivo de audio no está disponible.</string>
+    <string name="chat_detail_too_long">La nota es demasiado larga para transcribirla.</string>
+    <string name="chat_detail_no_decoder">Este teléfono no puede decodificar este formato de audio.</string>
+    <string name="chat_detail_memory">No hay memoria suficiente. Cierra otras apps e inténtalo de nuevo.</string>
+    <string name="chat_detail_engine_crash">El motor de voz se ha detenido. Prueba otro modelo.</string>
+    <string name="chat_detail_model_files">Los archivos del modelo están dañados. Descarga el modelo de nuevo.</string>
+    <string name="chat_detail_engine">El motor de voz ha fallado.</string>
+    <string name="chat_detail_auto_off">El modo automático está desactivado en este chat.</string>
+    <string name="chat_detail_no_notification">No hay notificación de WhatsApp para esta nota. Puede ser una nota tuya.</string>
+    <string name="chat_detail_unknown">Error desconocido.</string>
+    <string name="chat_detail_needs_model">Se necesita un modelo para %1$s.</string>
+    <string name="chat_download_model">Descargar %1$s</string>
+    <string name="chat_downloading">Descargando…</string>
+    <string name="chat_transcribe">Transcribir</string>
+    <string name="chat_retry">Reintentar</string>
+    <string name="chat_used_model">Se usó %1$s</string>
+    <string name="chat_summary">Resumen</string>
+    <string name="chat_show_original">Ver original</string>
+    <string name="chat_show_original_from">Ver original (%1$s)</string>
+    <string name="chat_hide_original">Ocultar original</string>
+    <string name="chat_play">Reproducir</string>
+    <string name="chat_pause">Pausar</string>
+    <string name="chat_audio_missing">El audio ya no está disponible</string>
+    <string name="chat_edit_title">Editar texto</string>
+    <string name="chat_save">Guardar</string>
+    <string name="chat_tags_title">Etiquetas</string>
+    <string name="chat_tag_new">Etiqueta nueva</string>
+    <string name="chat_tag_add">Añadir</string>
+    <string name="chat_retranscribe_title">Transcribir de nuevo</string>
+    <string name="chat_retranscribe">Transcribir</string>
+    <string name="chat_model">Modelo</string>
+    <string name="chat_model_default">Predeterminado</string>
+    <string name="chat_language">Idioma</string>
+    <string name="chat_language_auto">Automático</string>
+    <string name="chat_move_title">Mover al chat</string>
+    <string name="chat_setting_auto">Modo automático</string>
+    <string name="chat_setting_auto_hint">Transcribir las notas de voz nuevas de este chat</string>
+    <string name="chat_setting_mute">Silenciar notificaciones</string>
+    <string name="chat_setting_mute_hint">Transcribir sin mostrar notificación</string>
+    <string name="chat_setting_language">Idioma</string>
+    <string name="chat_setting_model">Modelo</string>
+    <string name="chat_setting_translate">Traducir</string>
+    <string name="chat_setting_translate_hint">Mostrar una traducción hecha en el dispositivo</string>
+    <string name="chat_setting_pin">Fijar chat</string>
+    <string name="chat_setting_archive">Archivar chat</string>
+    <string name="chat_setting_archive_hint">Los chats archivados solo aparecen en Archivo</string>
+    <string name="chat_translation_preparing">Descargando los idiomas de traducción…</string>
+    <string name="chat_translation_ready">La traducción está lista</string>
+    <string name="chat_translation_failed">No se han descargado los idiomas de traducción</string>
+</resources>

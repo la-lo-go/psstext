@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_title">Psstext</string>
+    <string name="onboarding_body">Tus notas de voz de WhatsApp, en texto, automáticamente. Todo ocurre en este teléfono. Ningún audio sale del dispositivo.</string>
+    <string name="onboarding_listener">Detectar notas de voz nuevas</string>
+    <string name="onboarding_listener_hint">Acceso a notificaciones. Solo chat, remitente, hora y duración de las notas de voz.</string>
+    <string name="onboarding_folder">Carpeta de notas de voz de WhatsApp</string>
+    <string name="onboarding_folder_business">Carpeta de notas de voz de WhatsApp Business</string>
+    <string name="onboarding_folder_hint">Toca “Usar esta carpeta” en el selector. Psstext no copia los archivos.</string>
+    <string name="onboarding_folder_refused">Psstext no puede conservar el acceso a esta carpeta. Elígela otra vez.</string>
+    <string name="onboarding_notifications">Ver el texto en una notificación</string>
+    <string name="onboarding_notifications_hint">Silenciosa. Copia o comparte desde ella.</string>
+    <string name="onboarding_allow">Permitir</string>
+    <string name="onboarding_select">Elegir</string>
+    <string name="onboarding_model">Mejor texto: descargar %1$s (%2$s, solo con wifi)</string>
+    <string name="onboarding_later">Puedes cambiar todo esto más tarde en Ajustes.</string>
+    <string name="onboarding_ok">Hecho</string>
+    <string name="onboarding_done">Empezar</string>
+    <!-- Onboarding -->
+
+    <!-- Models -->
+    <string name="models_title">Modelos</string>
+    <string name="models_filter_language">Idioma</string>
+    <string name="models_filter_any_language">Cualquier idioma</string>
+    <string name="models_tag_detects">Detecta el idioma</string>
+    <string name="models_tag_punctuation">Puntuación y mayúsculas</string>
+    <string name="models_tag_timestamps">Tiempos por palabra</string>
+    <string name="models_tag_translation">Traducción</string>
+    <string name="models_tag_installed">Instalados</string>
+    <string name="models_size_small">Pequeño (menos de 250 MB)</string>
+    <string name="models_size_medium">Mediano (de 250 a 700 MB)</string>
+    <string name="models_size_large">Grande (más de 700 MB)</string>
+    <plurals name="models_languages">
+        <item quantity="one">%1$d idioma</item>
+        <item quantity="many">%1$d idiomas</item>
+        <item quantity="other">%1$d idiomas</item>
+    </plurals>
+    <string name="models_bundled">Incluido en la app</string>
+    <string name="models_installed">Instalado</string>
+    <string name="models_default">Modelo predeterminado</string>
+    <string name="models_download_size">Descarga: %1$s</string>
+    <string name="models_ram">Memoria: unos %1$d MB</string>
+    <string name="models_speed_faster">Velocidad en este teléfono: %1$s× más rápido que el tiempo real</string>
+    <string name="models_speed_slower">Velocidad en este teléfono: %1$s× más lento que el tiempo real</string>
+    <string name="models_speed_unknown">Velocidad en este teléfono: sin medir</string>
+    <string name="models_speed_after">Velocidad en este teléfono: se mide después de la descarga</string>
+    <string name="models_license">Licencia: %1$s</string>
+    <string name="models_download">Descargar</string>
+    <string name="models_download_metered">Descargar con datos móviles</string>
+    <string name="models_retry">Reintentar</string>
+    <string name="models_cancel">Cancelar</string>
+    <string name="models_set_default">Usar como predeterminado</string>
+    <string name="models_delete">Eliminar</string>
+    <string name="models_delete_title">¿Eliminar %1$s?</string>
+    <string name="models_delete_body">Psstext borra los archivos del modelo. Puedes volver a descargarlo más tarde.</string>
+    <string name="models_waiting_wifi">Esperando wifi</string>
+    <string name="models_waiting_network">Esperando red</string>
+    <string name="models_progress">%1$s de %2$s</string>
+    <string name="models_error_unknown">La descarga ha fallado.</string>
+    <string name="models_empty">Ningún modelo coincide con los filtros.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_section_transcription">Transcripción</string>
+    <string name="settings_section_general">General</string>
+    <string name="settings_section_whatsapp">WhatsApp</string>
+    <string name="settings_section_data">Tus datos</string>
+    <string name="settings_section_about">Información</string>
+    <string name="settings_default_model">Modelo predeterminado</string>
+    <string name="settings_language">Idioma de las notas de voz</string>
+    <string name="settings_language_auto">Automático</string>
+    <string name="settings_translate_target">Traducir a</string>
+    <string name="settings_target_phone">Idioma del teléfono (%1$s)</string>
+    <string name="settings_battery">Cuándo transcribir</string>
+    <string name="settings_battery_now">Ahora</string>
+    <string name="settings_battery_not_low">Ahora, salvo con batería baja</string>
+    <string name="settings_battery_charging">Solo mientras se carga</string>
+    <string name="settings_wifi_only">Descargar solo con wifi</string>
+    <string name="settings_wifi_only_body">Modelos e idiomas de traducción</string>
+    <string name="settings_app_lock">Bloqueo de la app</string>
+    <string name="settings_app_lock_body">Desbloquea con huella, cara o bloqueo de pantalla. Las notificaciones no muestran el texto.</string>
+    <string name="settings_app_lock_unavailable">Primero configura un bloqueo de pantalla en este teléfono</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_theme_system">Sistema</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_dark">Oscuro</string>
+    <string name="settings_folder_whatsapp">Carpeta de notas de voz de WhatsApp</string>
+    <string name="settings_folder_business">Carpeta de notas de voz de WhatsApp Business</string>
+    <string name="settings_folder_granted">Acceso activado</string>
+    <string name="settings_folder_missing">Sin acceso</string>
+    <string name="settings_folder_grant">Elegir</string>
+    <string name="settings_folder_change">Cambiar</string>
+    <string name="settings_folder_remove">Quitar</string>
+    <string name="settings_folder_refused">Psstext no puede conservar el acceso a esta carpeta.</string>
+    <string name="settings_listener">Acceso a las notificaciones</string>
+    <string name="settings_listener_on">Activado</string>
+    <string name="settings_listener_off">Desactivado. Psstext solo encuentra notas de voz nuevas cuando lo abres.</string>
+    <string name="settings_export">Exportar texto</string>
+    <string name="settings_export_body">Un archivo de texto con todas las transcripciones, por chat</string>
+    <string name="settings_backup">Copia de seguridad</string>
+    <string name="settings_backup_body">Un archivo con chats, notas, texto y etiquetas. Sin audio.</string>
+    <string name="settings_restore">Restaurar</string>
+    <string name="settings_restore_body">Sustituir todos los datos por una copia de seguridad</string>
+    <string name="settings_restore_confirm_title">¿Sustituir todos los datos?</string>
+    <string name="settings_restore_confirm_body">Restaurar borra todos los chats, notas y etiquetas de este teléfono. Después añade los datos de la copia. No se puede deshacer.</string>
+    <string name="settings_restore_confirm">Elegir copia de seguridad</string>
+    <string name="settings_licenses">Licencias</string>
+
+    <!-- Backup -->
+    <string name="backup_export_title">Transcripciones de Psstext</string>
+    <string name="backup_exported">Texto exportado</string>
+    <string name="backup_done">Copia de seguridad guardada</string>
+    <string name="backup_restored">Copia de seguridad restaurada</string>
+    <string name="backup_write_failed">La operación ha fallado. El archivo puede estar incompleto.</string>
+    <string name="backup_error_format">Este archivo no es una copia de seguridad de Psstext.</string>
+    <string name="backup_error_version">Esta copia es de una versión más nueva de Psstext. Actualiza primero la app.</string>
+    <string name="backup_error_invalid">La copia está dañada o incompleta. No ha cambiado ningún dato.</string>
+    <string name="backup_error_data">La copia tiene datos que no concuerdan. No ha cambiado ningún dato.</string>
+    <string name="backup_error_io">Psstext no puede leer este archivo. No ha cambiado ningún dato.</string>
+
+    <!-- Licenses -->
+    <string name="licenses_title">Licencias</string>
+    <string name="licenses_entry">%1$s · %2$s</string>
+    <string name="licenses_mlkit_terms">Condiciones de servicio de las API de Google y condiciones de ML Kit</string>
+
+    <!-- Statistics -->
+    <string name="stats_title">Estadísticas</string>
+    <string name="stats_minutes">Audio transcrito</string>
+    <string name="stats_notes">Notas de voz transcritas</string>
+    <string name="stats_saved">Tiempo ahorrado</string>
+    <string name="stats_saved_body">Tiempo de audio menos el tiempo de leer el mismo texto (250 palabras por minuto)</string>
+    <string name="stats_per_chat">Notas por chat</string>
+    <string name="stats_empty">Todavía no hay notas transcritas</string>
+    <string name="stats_value_minutes">%1$d min</string>
+    <string name="stats_value_hours">%1$d h %2$d min</string>
+
+    <!-- Tags -->
+    <string name="tags_title">Etiquetas</string>
+    <string name="tags_empty">No hay etiquetas. Añade una etiqueta a una nota o toca + aquí.</string>
+    <string name="tags_create">Nueva etiqueta</string>
+    <string name="tags_rename">Renombrar etiqueta</string>
+    <string name="tags_name">Nombre</string>
+    <string name="tags_save">Guardar</string>
+    <string name="tags_delete">Eliminar</string>
+    <string name="tags_delete_title">¿Eliminar la etiqueta \"%1$s\"?</string>
+    <string name="tags_delete_body">Las notas se quedan. Solo desaparece la etiqueta.</string>
+    <string name="tags_name_taken">Ya existe una etiqueta con este nombre</string>
+    <plurals name="tags_notes">
+        <item quantity="one">%1$d nota</item>
+        <item quantity="many">%1$d notas</item>
+        <item quantity="other">%1$d notas</item>
+    </plurals>
+
+    <!-- Archive -->
+    <string name="archive_title">Archivo</string>
+    <string name="archive_empty">No hay chats archivados</string>
+    <string name="archive_unarchive">Desarchivar</string>
+    <plurals name="archive_notes">
+        <item quantity="one">%1$d nota</item>
+        <item quantity="many">%1$d notas</item>
+        <item quantity="other">%1$d notas</item>
+    </plurals>
+
+    <!-- Trash -->
+    <string name="trash_title">Papelera</string>
+    <string name="trash_empty">La papelera está vacía</string>
+    <string name="trash_empty_action">Vaciar papelera</string>
+    <string name="trash_restore">Restaurar</string>
+    <string name="trash_no_text">Sin texto</string>
+    <string name="trash_confirm_title">¿Vaciar la papelera?</string>
+    <plurals name="trash_confirm_body">
+        <item quantity="one">Psstext borra %1$d nota para siempre. No se puede deshacer.</item>
+        <item quantity="many">Psstext borra %1$d notas para siempre. No se puede deshacer.</item>
+        <item quantity="other">Psstext borra %1$d notas para siempre. No se puede deshacer.</item>
+    </plurals>
+    <string name="trash_confirm">Borrar para siempre</string>
+</resources>
