@@ -1,6 +1,7 @@
 package dev.lalogo.psstext.data
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.room.withTransaction
 import dev.lalogo.psstext.audio.AudioDecoder
@@ -24,6 +25,10 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
 
     /** Share-in (docs/PLAN.md 6.7): a note from a shared URI, transcribed now. [chatId] null means "No chat". */
     suspend fun addShared(uri: Uri, chatId: Long?): Long {
+        // The share grant belongs to the activity intent and can end before the job reads the file (docs/ENGINE-FAILURES.md D8).
+        // A grant to this app keeps read access until the process ends. The audio is not copied.
+        runCatching { context.grantUriPermission(context.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         val duration = AudioDecoder.durationMs(context, uri) ?: 0L
         val note = VoiceNote(
             chatId = chatId, sender = null, documentId = "share:" + UUID.randomUUID(), uri = uri.toString(),
