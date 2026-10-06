@@ -13,7 +13,11 @@ enum class NoteStatus { QUEUED, RUNNING, DONE, FAILED, NEEDS_MODEL, SKIPPED }
 
 enum class Attribution { CONFIRMED, UNCONFIRMED, MANUAL }
 
-/** One chat of one source app. [key] is the WhatsApp shortcut ID (stable across renames) or the title when no ID exists. */
+/**
+ * One chat of one source app. [key] is the WhatsApp shortcut ID (stable across renames) or the title when no ID exists.
+ * [mergedInto] is set when the user merged this chat into an other one. The row stays so that its key maps to the target
+ * (docs/ATTRIBUTION-FAILURES.md A12). It always points to a chat that is not merged.
+ */
 @Entity(tableName = "chat", indices = [Index(value = ["source", "key"], unique = true)])
 data class Chat(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -29,6 +33,7 @@ data class Chat(
     val languageLock: String? = null,
     val modelLock: String? = null,
     val translateOn: Boolean = false,
+    val mergedInto: Long? = null,
 )
 
 /**

@@ -10,10 +10,15 @@ import dev.lalogo.psstext.data.Source
 import dev.lalogo.psstext.data.SourceGrant
 import dev.lalogo.psstext.data.Sources
 import dev.lalogo.psstext.data.SettingsRepository
+import dev.lalogo.psstext.data.shareDocumentId
 
-/** One voice-note file in a granted tree. */
-data class FoundFile(val source: Source, val tree: Uri, val documentId: String, val lastModified: Long) {
+/** WhatsApp voice-note file names: PTT-YYYYMMDD-WAnnnn.opus. */
+val VOICE_NOTE_NAME = Regex("""PTT-.*\.opus""", RegexOption.IGNORE_CASE)
+
+/** One voice-note file in a granted tree. [shareKey] finds the same file imported by share before (docs/INGEST-FAILURES.md I13). */
+data class FoundFile(val source: Source, val tree: Uri, val documentId: String, val name: String, val size: Long, val lastModified: Long) {
     val uri: Uri get() = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+    val shareKey: String get() = shareDocumentId(name, size)
 }
 
 /** [youngFiles]: some files changed in the last 3 s and were skipped (docs/INGEST-FAILURES.md I7). */
@@ -37,9 +42,9 @@ class FolderScanner(private val context: Context, private val settings: Settings
             settings.setGrant(source.id, null)
             return ScanResult(emptyList(), false)
         }
-        val voice = docs.filter { NAME.matches(it.name) && it.size > 0 && it.lastModified >= grant.since }
+        val voice = docs.filter { VOICE_NOTE_NAME.matches(it.name) && it.size > 0 && it.lastModified >= grant.since }
         val (young, ready) = voice.partition { now - it.lastModified < WRITE_SETTLE_MS }
-        return ScanResult(ready.map { FoundFile(source, tree, it.id, it.lastModified) }, young.isNotEmpty())
+        return ScanResult(ready.map { FoundFile(source, tree, it.id, it.name, it.size, it.lastModified) }, young.isNotEmpty())
     }
 
     /**
@@ -78,7 +83,6 @@ class FolderScanner(private val context: Context, private val settings: Settings
         const val TAG = "FolderScanner"
         const val WEEKS = 2
         const val WRITE_SETTLE_MS = 3_000L
-        val NAME = Regex("""PTT-.*\.opus""", RegexOption.IGNORE_CASE)
         val WEEK = Regex("""\d{6}""")
         val PROJECTION = arrayOf(
             Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,

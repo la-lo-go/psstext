@@ -37,11 +37,12 @@ data class ChatDto(
     val languageLock: String? = null,
     val modelLock: String? = null,
     val translateOn: Boolean = false,
+    val mergedInto: Long? = null,
 ) {
-    fun toEntity() = Chat(id, source, key, title, isGroup, avatarPath, pinned, archived, autoOn, muted, languageLock, modelLock, translateOn)
+    fun toEntity() = Chat(id, source, key, title, isGroup, avatarPath, pinned, archived, autoOn, muted, languageLock, modelLock, translateOn, mergedInto)
 }
 
-fun Chat.toDto() = ChatDto(id, source, key, title, isGroup, avatarPath, pinned, archived, autoOn, muted, languageLock, modelLock, translateOn)
+fun Chat.toDto() = ChatDto(id, source, key, title, isGroup, avatarPath, pinned, archived, autoOn, muted, languageLock, modelLock, translateOn, mergedInto)
 
 @Serializable
 data class NoteDto(

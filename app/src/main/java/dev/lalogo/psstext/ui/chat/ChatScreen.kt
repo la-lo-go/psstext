@@ -46,7 +46,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -223,7 +226,9 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
             items(state.notes, key = { it.note.id }) { NoteBubble(it, state, host) }
         }
     }
-    state.chat?.takeIf { settingsOpen }?.let { ChatSettingsSheet(it, state, vm) { settingsOpen = false } }
+    state.chat?.takeIf { settingsOpen }?.let {
+        ChatSettingsSheet(it, state, vm, onMerged = { settingsOpen = false; onBack() }) { settingsOpen = false }
+    }
     dialog?.let { d -> state.notes.firstOrNull { it.note.id == d.noteId }?.let { NoteDialogs(d.kind, it, state, vm) { dialog = null } } }
     bulk?.let { kind ->
         val close = {
@@ -343,6 +348,7 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val selected = note.id in host.selected
+    val fold = rememberFold("note_expand_${note.id}")
     val toggle by rememberUpdatedState {
         if (!host.selecting) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         host.toggleSelect(note.id)
@@ -365,13 +371,13 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
             shape = MaterialTheme.shapes.medium,
             color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-            Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val canSummarize = t != null && t.language in state.summaryLanguages && note.id !in state.summarizing
                 NoteHeader(item, state.chat?.isGroup == true, host, canSummarize)
                 if (note.attribution == Attribution.UNCONFIRMED) ConfirmBanner(note.id, state.chat?.title ?: stringResource(R.string.no_chat), host)
                 StatusAction(note, state, host)
                 Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    NoteText(item, words, host.player)
+                    NoteText(item, words, host.player, fold)
                     if (note.id in state.summarizing) Summarizing(note.id)
                     t?.summary?.let { Summary(note.id, it) }
                     if (note.usedFallbackModel && t != null) {
@@ -383,7 +389,7 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
                         }
                     }
                 }
-                PlayerBar(note, host.player, hasWords = words != null)
+                PlayerBar(note, host.player) { FoldButton(fold) }
             }
         }
     }
@@ -504,13 +510,13 @@ private fun detailText(note: VoiceNote): String? = when (note.status) {
 
 /** Translation first, the original folded below it (docs/PLAN.md 3). With word times, the original is the seek control. */
 @Composable
-private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer) {
+private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer, fold: Fold) {
     val t = item.transcript ?: return
     val note = item.note
     val id = note.id
     val bodyLarge = MaterialTheme.typography.bodyLarge
     val original = @Composable {
-        Collapsible("note_expand_$id", expandOn = words != null && player.isPlaying(id)) { lines, onLayout ->
+        Collapsible(fold, expandOn = words != null && player.isPlaying(id)) { lines, onLayout ->
             val tag = Modifier.testTag("note_text_$id")
             if (words != null) {
                 val position by rememberPosition(player, id)
@@ -526,8 +532,12 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer
         return
     }
     var open by rememberSaveable(id) { mutableStateOf(false) }
-    Collapsible("translation_expand_$id") { lines, onLayout ->
-        Text(translation, Modifier.testTag("note_translation_$id"), style = bodyLarge, maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = onLayout)
+    val translationFold = rememberFold("translation_expand_$id")
+    Column {
+        Collapsible(translationFold) { lines, onLayout ->
+            Text(translation, Modifier.testTag("note_translation_$id"), style = bodyLarge, maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = onLayout)
+        }
+        FoldButton(translationFold, Modifier.align(Alignment.End))
     }
     TextButton(onClick = { open = !open }, modifier = Modifier.testTag("note_original_$id")) {
         Icon(painterResource(R.drawable.ic_translate), null, Modifier.size(18.dp))
@@ -545,25 +555,45 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer
 }
 
 /**
- * Text of at most [COLLAPSED_LINES] lines with an expand button when it does not fit. [expandOn] opens it:
- * while the note plays, the highlighted word must stay visible. The text is plain (no SelectionContainer),
- * because a long press on the bubble selects the note.
+ * Fold state of one text. The button can live away from the text (the original's button is in the player row), so the
+ * text reports whether it is cut and whether it is on screen: a hidden original must not show a button.
+ */
+@Stable
+private class Fold(val tag: String, openState: MutableState<Boolean>) {
+    var open by openState
+    var cut by mutableStateOf(false)
+    var shown by mutableStateOf(false)
+    val canToggle get() = shown && (open || cut)
+}
+
+@Composable
+private fun rememberFold(tag: String): Fold {
+    val open = rememberSaveable(tag) { mutableStateOf(false) }
+    return remember(tag) { Fold(tag, open) }
+}
+
+/**
+ * Text of at most [COLLAPSED_LINES] lines. [expandOn] opens it: while the note plays, the highlighted word must stay
+ * visible. The text is plain (no SelectionContainer), because a long press on the bubble selects the note.
  */
 @Composable
-private fun Collapsible(tag: String, expandOn: Boolean = false, text: @Composable (Int, (TextLayoutResult) -> Unit) -> Unit) {
-    var open by rememberSaveable(tag) { mutableStateOf(false) }
-    var cut by remember(tag) { mutableStateOf(false) }
-    LaunchedEffect(expandOn) { if (expandOn) open = true }
-    Column {
-        text(if (open) Int.MAX_VALUE else COLLAPSED_LINES) { cut = it.hasVisualOverflow }
-        if (open || cut) {
-            IconButton(onClick = { open = !open }, modifier = Modifier.align(Alignment.End).testTag(tag)) {
-                Icon(
-                    painterResource(if (open) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
-                    stringResource(if (open) R.string.chat_collapse else R.string.chat_expand),
-                )
-            }
-        }
+private fun Collapsible(fold: Fold, expandOn: Boolean = false, text: @Composable (Int, (TextLayoutResult) -> Unit) -> Unit) {
+    LaunchedEffect(expandOn) { if (expandOn) fold.open = true }
+    DisposableEffect(fold) {
+        fold.shown = true
+        onDispose { fold.shown = false }
+    }
+    text(if (fold.open) Int.MAX_VALUE else COLLAPSED_LINES) { fold.cut = it.hasVisualOverflow }
+}
+
+@Composable
+private fun FoldButton(fold: Fold, modifier: Modifier = Modifier) {
+    if (!fold.canToggle) return
+    IconButton(onClick = { fold.open = !fold.open }, modifier = modifier.size(40.dp).testTag(fold.tag)) {
+        Icon(
+            painterResource(if (fold.open) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
+            stringResource(if (fold.open) R.string.chat_collapse else R.string.chat_expand),
+        )
     }
 }
 

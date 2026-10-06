@@ -5,26 +5,35 @@ import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import dev.lalogo.psstext.data.BatteryMode
+import kotlinx.coroutines.flow.first
 
-/** Enqueues transcription jobs. One unique job per note: a new request for the same note replaces the old one. */
+/**
+ * One unique chain of requests, one request for each note: one transcription at a time and no worker that waits
+ * (docs/ENGINE-FAILURES.md Q1). A request that waits for its constraint holds all the requests after it (Q3).
+ * A worker must never return a failure: WorkManager would fail all the requests after it (Q2).
+ */
 object TranscribeScheduler {
-    const val TAG = "transcribe"
+    const val QUEUE = "transcribe-queue"
     const val KEY_NOTE = "note_id"
     const val KEY_MODEL = "model_id"
     const val KEY_LANGUAGE = "language"
+    const val KEY_USER = "user"
+    private const val NOTE_TAG = "note:"
 
     /** Mirror of the battery setting. PsstextApp keeps it current, so callers need no suspend call. */
     @Volatile var batteryMode: BatteryMode = BatteryMode.NOT_LOW
 
+    /** [expedited] marks a user request (share-in, transcribe again). It runs whatever the note status (Q13). */
     fun enqueue(context: Context, noteId: Long, expedited: Boolean, modelId: String? = null, language: String? = null) {
         val request = OneTimeWorkRequestBuilder<TranscribeWorker>()
-            .setInputData(workDataOf(KEY_NOTE to noteId, KEY_MODEL to modelId, KEY_LANGUAGE to language))
-            .addTag(TAG)
+            .setInputData(workDataOf(KEY_NOTE to noteId, KEY_MODEL to modelId, KEY_LANGUAGE to language, KEY_USER to expedited))
+            .addTag(NOTE_TAG + noteId)
             .apply {
-                // Share-in and user actions run now with no constraints (docs/PLAN.md 6.6 step 1).
+                // Share-in and user actions have no constraints (docs/PLAN.md 6.6 step 1). WorkManager accepts expedited work in a chain (Q4).
                 if (expedited) {
                     setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 } else {
@@ -37,6 +46,14 @@ object TranscribeScheduler {
                 }
             }
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork("transcribe-$noteId", ExistingWorkPolicy.REPLACE, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(QUEUE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
+
+    /** The requests of the chain that did not end, the running one included. */
+    suspend fun unfinished(context: Context): List<WorkInfo> =
+        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(QUEUE).first().filterNot { it.state.isFinished }
+
+    /** The notes that have an unfinished request (Q5). */
+    suspend fun queuedNotes(context: Context): Set<Long> =
+        unfinished(context).flatMap { it.tags }.mapNotNull { it.takeIf { t -> t.startsWith(NOTE_TAG) }?.removePrefix(NOTE_TAG)?.toLongOrNull() }.toSet()
 }

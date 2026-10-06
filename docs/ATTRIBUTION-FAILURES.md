@@ -1,6 +1,6 @@
 # Attribution failures
 
-Scope: `ingest/NotificationParser.kt` and `ingest/Attribution.kt`. Plan: `docs/PLAN.md` sections 6.2 and 6.3.
+Scope: `ingest/NotificationParser.kt`, `ingest/Attribution.kt`, and the chat merge (`NoteRepository.mergeChats`, `ChatDao.findActive`). Plan: `docs/PLAN.md` sections 6.2 and 6.3.
 Each line gives the failure, the cause, and the required behavior.
 
 ## Notification format
@@ -16,8 +16,10 @@ Each line gives the failure, the cause, and the required behavior.
 | A7 | The group title has a count suffix (" (3 messages)", " (3 mensajes)"). | Remove a final "(number word)" part. Known limit: a group name that ends like that loses its end. |
 | A8 | The user's own messages are in the chat history of the notification. | Skip messages from the `MessagingStyle` user. |
 | A9 | Group summary notification ("5 new messages"). | The parser skips it (`FLAG_GROUP_SUMMARY`). |
-| A10 | The chat is renamed. | The chat key is the shortcut ID (stable), else the notification tag, else the title. The scan updates the chat title and the avatar. |
+| A10 | The chat is renamed. | The chat key is the shortcut ID (stable), else the notification tag, else the title. The scan updates the chat title and the avatar. The listener sets a new avatar at once (`docs/INGEST-FAILURES.md` I30). |
 | A11 | The group flag is missing. | A chat is a group when `isGroupConversation` is true, or the shortcut ID ends with `@g.us`, or the channel ID starts with `group_`. |
+| A12 | WhatsApp gives a new key for a known contact (no shortcut ID, then a rename changes the title key; or a new shortcut ID after a reinstall). The app shows two chats for one person. | The user merges the chats. All notes of the source chat go to the target. Their attribution does not change. The source row stays with `mergedInto` set, so its key gives the target for new notes. The target keeps its title and settings. Chat lists hide merged chats. |
+| A13 | Merges make a chain or a cycle (A into B, then B into C, or B into A). | A merge also moves the chats merged into the source to the target, so each link is one level deep. A merge into a merged chat uses its target. A merge of a chat into itself does nothing. The lookup follows one link only. If the target row is missing or merged, it uses the chat of the key. |
 
 ## Matching
 

@@ -17,6 +17,7 @@ import dev.lalogo.psstext.data.db.VoiceNote
 import dev.lalogo.psstext.work.TranscribeScheduler
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import java.io.File
 
 /** Finds new voice-note files, attributes them to chats, and queues them. Failure lists: docs/INGEST-FAILURES.md, docs/ATTRIBUTION-FAILURES.md. */
 class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
@@ -33,10 +34,17 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         return Result.success()
     }
 
+    /** A file already imported by share (same name and size) is not new: its note takes the folder document (I13). */
     private suspend fun newFiles(files: List<FoundFile>): List<FoundFile> {
-        val known = files.map { it.documentId }.chunked(SQL_CHUNK).flatMap { db.notes().knownDocuments(it) }.toSet()
-        return files.filterNot { it.documentId in known }
+        val known = known(files.map { it.documentId })
+        val unknown = files.filterNot { it.documentId in known }
+        val shared = known(unknown.map { it.shareKey })
+        unknown.filter { it.shareKey in shared }.forEach { db.notes().adopt(it.shareKey, it.documentId, it.uri.toString()) }
+        return unknown.filterNot { it.shareKey in shared }
     }
+
+    private suspend fun known(documentIds: List<String>): Set<String> =
+        documentIds.chunked(SQL_CHUNK).flatMap { db.notes().knownDocuments(it) }.toSet()
 
     /** Returns the time to retry when the file must wait for a late notification (I21), else null. */
     private suspend fun ingest(file: FoundFile, listenerOn: Boolean, now: Long): Long? {
@@ -67,10 +75,15 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         else -> NoteStatus.QUEUED to null
     }
 
-    /** Creates the chat, or updates its title and avatar after a rename (A10). */
+    /**
+     * Creates the chat, or updates its title and avatar after a rename (A10). A merged chat gives its target (A12).
+     * The target keeps its title. An old hint can name an avatar file that a newer one replaced (I32).
+     */
     private suspend fun chatFor(hint: NotificationHint): Chat {
-        val existing = db.chats().find(hint.source, hint.chatKey) ?: return insertChat(hint)
-        val updated = existing.copy(title = hint.chatTitle, avatarPath = hint.avatarPath ?: existing.avatarPath)
+        val existing = db.chats().findActive(hint.source, hint.chatKey) ?: return insertChat(hint)
+        val avatar = hint.avatarPath?.takeIf { File(it).exists() } ?: existing.avatarPath
+        val title = if (existing.key == hint.chatKey && existing.source == hint.source) hint.chatTitle else existing.title
+        val updated = existing.copy(title = title, avatarPath = avatar)
         if (updated != existing) db.chats().update(updated)
         return updated
     }
@@ -80,7 +93,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         return try {
             chat.copy(id = db.chats().insert(chat))
         } catch (e: SQLiteConstraintException) {
-            db.chats().find(hint.source, hint.chatKey) ?: throw e
+            db.chats().findActive(hint.source, hint.chatKey) ?: throw e
         }
     }
 

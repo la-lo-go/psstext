@@ -23,7 +23,7 @@ interface ChatDao {
             (SELECT t.text FROM note n2 JOIN transcript t ON t.noteId = n2.id
                 WHERE n2.chatId = c.id AND n2.trashedAt IS NULL ORDER BY n2.receivedAt DESC LIMIT 1) AS lastText
         FROM chat c LEFT JOIN note n ON n.chatId = c.id AND n.trashedAt IS NULL
-        WHERE c.archived = :archived
+        WHERE c.archived = :archived AND c.mergedInto IS NULL
         GROUP BY c.id
         ORDER BY c.pinned DESC, lastAt DESC
         """,
@@ -45,11 +45,24 @@ interface ChatDao {
     @Query("SELECT * FROM chat WHERE source = :source AND `key` = :key")
     suspend fun find(source: String, key: String): Chat?
 
-    @Query("SELECT * FROM chat ORDER BY title COLLATE NOCASE")
+    /** The chat of [key], or the merge target of that chat. One level is enough: [merge] keeps all links one level deep. */
+    suspend fun findActive(source: String, key: String): Chat? {
+        val chat = find(source, key) ?: return null
+        return chat.mergedInto?.let { get(it) }?.takeIf { it.mergedInto == null } ?: chat
+    }
+
+    @Query("SELECT * FROM chat WHERE mergedInto IS NULL ORDER BY title COLLATE NOCASE")
     fun observeAll(): Flow<List<Chat>>
 
-    @Query("SELECT * FROM chat")
+    @Query("SELECT * FROM chat WHERE mergedInto IS NULL")
     suspend fun all(): List<Chat>
+
+    /** Also moves the chats merged into [source] earlier, so no link points to a merged chat. */
+    @Query("UPDATE chat SET mergedInto = :target WHERE id = :source OR mergedInto = :source")
+    suspend fun merge(source: Long, target: Long)
+
+    @Query("UPDATE chat SET avatarPath = :path WHERE id = :id")
+    suspend fun setAvatar(id: Long, path: String)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(chat: Chat): Long
@@ -101,6 +114,23 @@ interface NoteDao {
 
     @Query("SELECT documentId FROM note WHERE documentId IN (:ids)")
     suspend fun knownDocuments(ids: List<String>): List<String>
+
+    @Query("SELECT * FROM note WHERE documentId = :documentId")
+    suspend fun byDocument(documentId: String): VoiceNote?
+
+    /** A folder note whose SAF document ID ends with [suffix] ("/<file name>"). */
+    @Query("SELECT * FROM note WHERE substr(documentId, -length(:suffix)) = :suffix LIMIT 1")
+    suspend fun byDocumentSuffix(suffix: String): VoiceNote?
+
+    @Query("SELECT * FROM note WHERE durationMs = :durationMs AND receivedAt BETWEEN :from AND :to")
+    suspend fun withDuration(durationMs: Long, from: Long, to: Long): List<VoiceNote>
+
+    /** A shared note found later in the WhatsApp folder takes the folder document, which stays readable (docs/INGEST-FAILURES.md I13). */
+    @Query("UPDATE note SET documentId = :documentId, uri = :uri, fileMissing = 0 WHERE documentId = :shareKey")
+    suspend fun adopt(shareKey: String, documentId: String, uri: String)
+
+    @Query("UPDATE note SET chatId = :target WHERE chatId = :source")
+    suspend fun moveAll(source: Long, target: Long)
 
     @Query("UPDATE note SET status = :status, detail = :detail WHERE id = :id")
     suspend fun setStatus(id: Long, status: NoteStatus, detail: String? = null)

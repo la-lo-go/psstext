@@ -57,7 +57,8 @@ import org.koin.dsl.module
 /** [picked] is set once all notes exist. Its value is the chosen chat (null: "No chat"). */
 data class ShareUiState(val chats: List<Chat> = emptyList(), val busy: Boolean = false, val picked: Picked? = null)
 
-data class Picked(val chatId: Long?)
+/** [skipped]: shared files that were already notes. */
+data class Picked(val chatId: Long?, val skipped: Int = 0)
 
 class ShareViewModel(private val repo: NoteRepository) : ViewModel() {
     private val progress = MutableStateFlow(ShareUiState())
@@ -71,8 +72,8 @@ class ShareViewModel(private val repo: NoteRepository) : ViewModel() {
         progress.update { it.copy(busy = true) }
         viewModelScope.launch {
             val target = newName?.takeIf { it.isNotBlank() }?.let { repo.createChat(it) } ?: chatId
-            repo.addSharedAll(uris, target)
-            progress.update { it.copy(busy = false, picked = Picked(target)) }
+            val result = repo.addSharedAll(uris, target)
+            progress.update { it.copy(busy = false, picked = Picked(target, result.skipped)) }
         }
     }
 

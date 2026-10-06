@@ -18,6 +18,7 @@ import dev.lalogo.psstext.engine.CatalogModel
 import dev.lalogo.psstext.engine.EngineHost
 import dev.lalogo.psstext.engine.EngineLoadException
 import dev.lalogo.psstext.engine.EngineResult
+import dev.lalogo.psstext.engine.Resolution
 import dev.lalogo.psstext.engine.SAMPLE_RATE
 import dev.lalogo.psstext.engine.TimedWord
 import dev.lalogo.psstext.engine.offerFor
@@ -28,8 +29,11 @@ import dev.lalogo.psstext.search.Normalizer
 import dev.lalogo.psstext.search.Vocabulary
 import dev.lalogo.psstext.summary.Summarizer
 import dev.lalogo.psstext.translate.Translator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -51,16 +55,47 @@ class Transcriber(
     private companion object {
         const val TAG = "Transcriber"
         val serial = Mutex()
+
+        /** The statuses that an automatic request, or a request that runs again, transcribes (docs/ENGINE-FAILURES.md Q7, Q13). */
+        val AUTO_RUN = setOf(NoteStatus.QUEUED, NoteStatus.RUNNING, NoteStatus.NEEDS_MODEL)
+
+        @Volatile var recovered = false
     }
 
     /**
-     * One job at a time. WorkManager runs several workers at once, and a batch import made each one decode its own PCM:
-     * the process ran out of memory. The engine is serial anyway (EngineHost).
+     * One job at a time. The queue chain runs one request at a time (Q1). The mutex stays: jobs of older versions run
+     * outside the chain (Q15), and recovery must not reset the note of a running job (Q5).
+     * [force]: a user request at its first attempt runs whatever the note status.
      */
-    suspend fun run(noteId: Long, modelId: String?, language: String?) = serial.withLock { runOne(noteId, modelId, language) }
+    suspend fun run(noteId: Long, modelId: String?, language: String?, force: Boolean) = serial.withLock {
+        recoverOnce()
+        val note = db.notes().get(noteId)?.takeIf { it.trashedAt == null && (force || it.status in AUTO_RUN) } ?: return@withLock
+        runOne(note, modelId, language)
+    }
 
-    private suspend fun runOne(noteId: Long, modelId: String?, language: String?) {
-        val note = db.notes().get(noteId)?.takeIf { it.trashedAt == null } ?: return
+    suspend fun recover() = serial.withLock { recoverOnce() }
+
+    /** Q5, Q7, Q10. One time in each process: in a live process no note stays RUNNING, because a stopped job resets it (Q6). */
+    private suspend fun recoverOnce() {
+        if (recovered) return
+        recovered = true
+        consumeCrash()
+        val queued = TranscribeScheduler.queuedNotes(context)
+        db.notes().pendingIds().forEach { id ->
+            if (db.notes().get(id)?.status == NoteStatus.RUNNING) db.notes().setStatus(id, NoteStatus.QUEUED)
+            if (id !in queued) TranscribeScheduler.enqueue(context, id, expedited = false)
+        }
+    }
+
+    /** E2, T5: the crash marker must be read before the RUNNING notes go back to QUEUED. */
+    private suspend fun consumeCrash() {
+        val crash = guard.consume() ?: return
+        Log.w(TAG, "native crash in the last process: $crash")
+        // An engine crash fails the note. A translation crash keeps the saved transcript and turns translation off (T5).
+        if (crash.phase == CrashPhase.ENGINE) db.notes().setStatus(crash.noteId, NoteStatus.FAILED, "engine_crash") else guard.translationDisabled = true
+    }
+
+    private suspend fun runOne(note: VoiceNote, modelId: String?, language: String?) {
         val chat = note.chatId?.let { db.chats().get(it) }
         val s = settings.current()
         val installed = db.models().all()
@@ -69,25 +104,39 @@ class Transcriber(
             language ?: chat?.languageLock ?: s.globalLanguage, installed.associate { it.modelId to it.measuredRtf },
         )
         val model = res.model ?: return needsModel(note, chat, res.neededLanguage ?: phoneLanguage(), installed.map { it.modelId }.toSet())
-        db.notes().setStatus(noteId, NoteStatus.RUNNING)
-        try {
-            val pcm = decode(note)
-            val started = SystemClock.elapsedRealtime()
-            val result = recognize(noteId, model, pcm, res.language)
-            val t = save(note, model, result, SystemClock.elapsedRealtime() - started)
+        db.notes().setStatus(note.id, NoteStatus.RUNNING)
+        val (t, samples) = try {
+            transcribe(note, model, res)
+        } catch (f: Failed) {
+            db.notes().setStatus(note.id, NoteStatus.FAILED, f.kind)
+            if (f.missing) db.notes().setFileMissing(note.id, true)
+            return
+        } catch (e: CancellationException) {
+            // Q6: the system stopped the job. WorkManager runs the request again.
+            withContext(NonCancellable) { db.notes().setStatus(note.id, NoteStatus.QUEUED) }
+            throw e
+        }
+        // The transcript is safe in the database before the ML Kit native code runs (docs/ENGINE-FAILURES.md T5).
+        guard.around(note.id, CrashPhase.TRANSLATE) { enrich(t, chat, samples) }
+        notifier.transcribed(note.id)
+    }
+
+    /** Decode, recognize and save. Returns the transcript and the sample count. */
+    private suspend fun transcribe(note: VoiceNote, model: CatalogModel, res: Resolution): Pair<Transcript, Int> {
+        val pcm = decode(note)
+        val started = SystemClock.elapsedRealtime()
+        val result = recognize(note.id, model, pcm, res.language)
+        val t = save(note, model, result, SystemClock.elapsedRealtime() - started)
+        // The current row, not [note]: a move to the trash or to another chat during the job stays (Q11).
+        db.notes().get(note.id)?.let { current ->
             db.notes().update(
-                note.copy(
+                current.copy(
                     status = NoteStatus.DONE, detail = null, usedFallbackModel = res.fallback, fileMissing = false,
-                    durationMs = note.durationMs.takeIf { it > 0 } ?: (pcm.size * 1000L / SAMPLE_RATE),
+                    durationMs = current.durationMs.takeIf { it > 0 } ?: (pcm.size * 1000L / SAMPLE_RATE),
                 ),
             )
-            // The transcript is safe in the database before the ML Kit native code runs (docs/ENGINE-FAILURES.md T5).
-            guard.around(noteId, CrashPhase.TRANSLATE) { enrich(t, chat, pcm.size) }
-            notifier.transcribed(noteId)
-        } catch (f: Failed) {
-            db.notes().setStatus(noteId, NoteStatus.FAILED, f.kind)
-            if (f.missing) db.notes().setFileMissing(noteId, true)
         }
+        return t to pcm.size
     }
 
     private suspend fun needsModel(note: VoiceNote, chat: Chat?, language: String, installed: Set<String>) {
@@ -119,6 +168,8 @@ class Transcriber(
     } catch (e: OutOfMemoryError) {
         throw Failed("memory")
     } catch (e: Failed) {
+        throw e
+    } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Log.w(TAG, "engine failed", e)

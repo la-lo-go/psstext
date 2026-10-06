@@ -160,6 +160,15 @@ class ChatViewModel(
         onDone(summary != null && fresh != null)
     }
 
+    /**
+     * Moves all notes and the future notes of this chat to [targetId]. [onDone] runs after the merge: leaving the
+     * screen earlier clears this ViewModel and cancels the merge.
+     */
+    fun mergeInto(targetId: Long, onDone: () -> Unit) = act {
+        repo.mergeChats(sourceId = chatId ?: return@act, targetId = targetId)
+        onDone()
+    }
+
     /** Play failed or the file is gone: keep the text, disable play. */
     fun fileMissing(noteId: Long) = act { repo.notes.setFileMissing(noteId, true) }
 

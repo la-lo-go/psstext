@@ -18,6 +18,9 @@ Each line gives the failure, the cause, and the required behavior. The attributi
 | I9 | The same file is found two times (two scans, or two grants that overlap). | The key is the SAF document ID. `knownDocuments` removes known files. The unique index on `documentId` makes a second insert do nothing. |
 | I10 | Too many new files for one SQL query (more than 999 variables). | Ask `knownDocuments` in blocks of 500 IDs. |
 | I11 | The file duration cannot be read (file not complete, bad file). | Use the notification duration, else 0. The decoder reports the failure later. |
+| I12 | The user shares or imports a voice note that is already a note (shared two times, or found in the folder before). | Read `DISPLAY_NAME` and `SIZE` of the shared URI. The key is `share:<name>:<size>`. Do not add the file when a note has this key, or when a folder note has a document ID that ends with `/<name>` (WhatsApp name `PTT-*.opus`). For an other name, find a note with the same duration within 24 h of the file time and the same file size. Return the known note ID and count it as skipped. A known note in the trash goes back out of the trash. |
+| I13 | The folder scan finds a file that the user shared before (same name and size). | Do not add a new note. The shared note takes the folder document ID and URI, because the share grant can end (`docs/ENGINE-FAILURES.md` D8). |
+| I14 | A shared file gives no name or no size. | The key is `share:<random UUID>`, as before. The duration and size match (I12) still applies when the size is known. Known limit: with no size, a second import adds a second note. |
 
 ## Notifications
 
@@ -33,7 +36,8 @@ Each line gives the failure, the cause, and the required behavior. The attributi
 | I27 | Privacy: the notification has text of other messages. | The parser keeps only voice-note messages. It never keeps message text. |
 | I28 | A burst of notifications (busy group). | Each new hint enqueues a scan. The scans run one after the other (`APPEND_OR_REPLACE`). A scan does not add a follow-up scan when an other scan is already pending. |
 | I29 | The large icon cannot be read or written. | Best effort. Keep the hint with no avatar path. |
-| I30 | The avatar is written again for each post. | Write the avatar only when the file does not exist or is older than 24 h. |
+| I30 | The contact changes the photo. The old file stays in image caches. | The file name is `avatars/<source>_<sha1(key)>_<hash>.png`. The hash is the SHA-1 of the pixels of a 32x32 copy, so the same photo gives the same name and is not written again. A new photo gives a new file. Delete the old files of the chat and set the chat avatar path at once. A lock stops two parallel posts from deleting each other's file. |
+| I32 | An old hint has the path of an avatar file that a newer photo replaced. | The scan uses the hint avatar path only when the file exists. Else the chat keeps its avatar path. |
 | I31 | The listener gets the notification on the main thread. | Parse on the main thread (fast, no I/O). Do the database and file work in the service scope on `Dispatchers.IO`. Cancel the scope in `onDestroy`. |
 
 ## Sent notes and missing notifications
@@ -53,5 +57,6 @@ Each line gives the failure, the cause, and the required behavior. The attributi
 | I51 | Scans loop forever. | A scan adds a follow-up only for a reason with an end: young files (3 s), deferred files (3 min), young unused hints (3 min). |
 | I52 | The clock moves back. A hint gets a `postedAt` in the future. | Known limit: the "young unused hints" rule repeats scans until that time. The 24 h hint delete does not remove it. |
 | I53 | The chat row exists already (same source and key) when the scan inserts it. | Catch the constraint error and read the row again. |
+| I56 | The chat of the hint key was merged into an other chat. | Use the merge target (`docs/ATTRIBUTION-FAILURES.md` A12). |
 | I54 | A note insert and the hint mark are not atomic. | Do both in one Room transaction. |
 | I55 | Old unused hints keep private data. | Each scan deletes unused hints older than 24 h. |

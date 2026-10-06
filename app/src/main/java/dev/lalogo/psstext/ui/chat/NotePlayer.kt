@@ -1,10 +1,20 @@
 package dev.lalogo.psstext.ui.chat
 
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
 import android.content.Context
 import android.media.MediaPlayer
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +34,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -32,6 +43,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.db.VoiceNote
@@ -40,6 +52,7 @@ import dev.lalogo.psstext.ui.components.duration
 import dev.lalogo.psstext.ui.components.highlightStyle
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
+import kotlin.math.abs
 
 /**
  * The one player of a chat screen. Only one note plays at a time: a play or a seek on a different note releases the
@@ -55,6 +68,7 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
     var positionMs by mutableLongStateOf(0L)
         private set
     private var player: MediaPlayer? = null
+    private var seeking = false
 
     fun isPlaying(id: Long) = playing && noteId == id
 
@@ -64,17 +78,21 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
         if (isPlaying(note.id)) pause() else playerFor(note)?.let(::start)
     }
 
+    /** True while the note is the current note and its playback did not end: the seek bar shows. */
+    fun isActive(id: Long) = noteId == id && (playing || positionMs > 0)
+
     fun seekTo(note: VoiceNote, ms: Long, play: Boolean) {
         val p = playerFor(note) ?: return
         // The default mode seeks to the previous sync point. In Ogg Opus that can be far before the word that was tapped.
+        // positionMs changes only in the seek-complete listener: until then the player still plays the old position.
+        seeking = true
         p.seekTo(ms, MediaPlayer.SEEK_CLOSEST)
-        positionMs = ms
         if (play && !playing) start(p)
     }
 
     suspend fun track() {
         while (playing) {
-            player?.let { positionMs = it.currentPosition.toLong() }
+            player?.takeIf { !seeking }?.let { positionMs = it.heardMs() }
             delay(TICK_MS)
         }
     }
@@ -84,10 +102,15 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
         player = null
         noteId = null
         playing = false
+        seeking = false
         positionMs = 0
     }
 
     private fun start(p: MediaPlayer) {
+        if (!seeking && p.currentPosition >= p.duration - END_MS) {
+            seeking = true
+            p.seekTo(0)
+        }
         p.start()
         playing = true
     }
@@ -113,7 +136,12 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
         p.setOnCompletionListener {
             playing = false
             positionMs = 0
+            seeking = true
             it.seekTo(0)
+        }
+        p.setOnSeekCompleteListener {
+            seeking = false
+            positionMs = it.currentPosition.toLong()
         }
         player = p
         noteId = note.id
@@ -121,9 +149,28 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
     }
 
     private companion object {
-        const val TICK_MS = 50L
+        const val TICK_MS = 30L
+        const val END_MS = 50
     }
 }
+
+/**
+ * The position that the speaker plays now. currentPosition is the decoder position: it runs ahead of the sound by the
+ * output latency and moves in steps, so the highlight was out of sync. The timestamp anchors the media clock to the
+ * system clock. It is null or stopped (rate 0) before the audio output starts; then currentPosition is the best value.
+ * An anchor from before a seek can stay for a short time, so a value far from currentPosition is not used.
+ */
+private fun MediaPlayer.heardMs(): Long {
+    val decoded = currentPosition.toLong()
+    val ts = timestamp?.takeIf { it.mediaClockRate > 0f } ?: return decoded
+    val sinceAnchorMs = (System.nanoTime() - ts.anchorSystemNanoTime) / NANOS_PER_MS * ts.mediaClockRate
+    val heard = (ts.anchorMediaTimeUs / MICROS_PER_MS + sinceAnchorMs.toLong()).coerceIn(0L, duration.toLong())
+    return if (abs(heard - decoded) > MAX_DRIFT_MS) decoded else heard
+}
+
+private const val NANOS_PER_MS = 1_000_000.0
+private const val MICROS_PER_MS = 1000L
+private const val MAX_DRIFT_MS = 1000L
 
 /** A new [key] (a different chat in the two-pane layout) stops the playback of the previous chat. */
 @Composable
@@ -142,7 +189,7 @@ fun rememberPosition(player: ChatPlayer, noteId: Long): State<Long> = remember(p
 
 private val wordsJson = Json { ignoreUnknownKeys = true }
 
-/** Null when the model gave no word times or the JSON is damaged. Then the player shows a plain seek bar. */
+/** Null when the model gave no word times or the JSON is damaged. Then the transcript is plain text. */
 fun decodeWords(json: String?): List<TimedWord>? =
     json?.let { runCatching { wordsJson.decodeFromString<List<TimedWord>>(it) }.getOrNull() }?.takeIf { it.isNotEmpty() }
 
@@ -193,28 +240,50 @@ fun WordText(
 
 private const val MS_PER_S = 1000f
 
-/** Plain seek bar when the note has no word times. The words are the seek control otherwise (docs/PLAN.md 10). */
+/**
+ * Compact row: play, time and [trailing] (the expand button of the transcript). A thin seek bar shows under it only
+ * while the note is active, for notes with or without word times (docs/PLAN.md 10).
+ */
 @Composable
-fun PlayerBar(note: VoiceNote, player: ChatPlayer, hasWords: Boolean, modifier: Modifier = Modifier) {
+fun PlayerBar(note: VoiceNote, player: ChatPlayer, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
     val missing = note.fileMissing
     val playing = player.isPlaying(note.id)
     val position by rememberPosition(player, note.id)
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { player.toggle(note) }, enabled = !missing, modifier = Modifier.testTag("play_${note.id}")) {
-            Icon(
-                painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow),
-                stringResource(if (playing) R.string.chat_pause else R.string.chat_play),
-            )
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { player.toggle(note) }, enabled = !missing, modifier = Modifier.size(40.dp).testTag("play_${note.id}")) {
+                Icon(
+                    painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow),
+                    stringResource(if (playing) R.string.chat_pause else R.string.chat_play),
+                )
+            }
+            if (missing) {
+                Text(stringResource(R.string.chat_audio_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text("${duration(position)} / ${duration(note.durationMs)}", style = MaterialTheme.typography.labelMedium)
+            }
+            Spacer(Modifier.weight(1f))
+            trailing()
         }
-        when {
-            missing -> Text(stringResource(R.string.chat_audio_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            hasWords -> Text("${duration(position)} / ${duration(note.durationMs)}", style = MaterialTheme.typography.labelMedium)
-            else -> Slider(
-                value = position.coerceAtMost(note.durationMs).toFloat(),
-                onValueChange = { player.seekTo(note, it.toLong(), play = false) },
-                valueRange = 0f..note.durationMs.coerceAtLeast(1).toFloat(),
-                modifier = Modifier.weight(1f).testTag("seek_${note.id}"),
-            )
+        AnimatedVisibility(!missing && player.isActive(note.id), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            SeekBar(note, player, position)
         }
     }
+}
+
+/** The bar shows the drag value while the finger is down: the position changes only when the player confirms the seek. */
+@Composable
+private fun SeekBar(note: VoiceNote, player: ChatPlayer, position: Long) {
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val end = note.durationMs.coerceAtLeast(1).toFloat()
+    Slider(
+        value = drag ?: position.coerceAtMost(note.durationMs).toFloat(),
+        onValueChange = {
+            drag = it
+            player.seekTo(note, it.toLong(), play = false)
+        },
+        onValueChangeFinished = { drag = null },
+        valueRange = 0f..end,
+        modifier = Modifier.fillMaxWidth().height(24.dp).padding(end = 12.dp).testTag("seek_${note.id}"),
+    )
 }

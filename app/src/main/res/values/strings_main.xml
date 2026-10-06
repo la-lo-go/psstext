@@ -132,4 +132,10 @@
     <string name="chat_summary_failed">The summary is not available on this phone now</string>
     <string name="share_title_many">Transcribe %1$d voice notes</string>
     <string name="home_queue">Transcribing %1$d · %2$d in the queue</string>
+    <string name="chat_setting_merge">Merge with another chat…</string>
+    <string name="chat_setting_merge_hint">Move all the notes of this chat to a different chat</string>
+    <string name="chat_merge_pick_title">Merge with</string>
+    <string name="chat_merge_confirm_title">Merge into %1$s?</string>
+    <string name="chat_merge_confirm_text">All the notes of %1$s move to %2$s. Future voice notes of %1$s also go to %2$s.</string>
+    <string name="chat_merge">Merge</string>
 </resources>

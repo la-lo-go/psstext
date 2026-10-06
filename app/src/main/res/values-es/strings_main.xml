@@ -133,4 +133,10 @@
     <string name="chat_summary_failed">El resumen no está disponible ahora en este teléfono</string>
     <string name="share_title_many">Transcribir %1$d notas de voz</string>
     <string name="home_queue">Transcribiendo %1$d · %2$d en cola</string>
+    <string name="chat_setting_merge">Combinar con otro chat…</string>
+    <string name="chat_setting_merge_hint">Mover todas las notas de este chat a otro chat</string>
+    <string name="chat_merge_pick_title">Combinar con</string>
+    <string name="chat_merge_confirm_title">¿Combinar con %1$s?</string>
+    <string name="chat_merge_confirm_text">Todas las notas de %1$s pasan a %2$s. Las próximas notas de voz de %1$s también irán a %2$s.</string>
+    <string name="chat_merge">Combinar</string>
 </resources>

@@ -2,8 +2,11 @@ package dev.lalogo.psstext.data
 
 import android.content.Context
 import android.content.Intent
+import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import androidx.core.net.toUri
 import androidx.room.withTransaction
 import dev.lalogo.psstext.audio.AudioDecoder
 import dev.lalogo.psstext.data.db.AppDatabase
@@ -13,10 +16,23 @@ import dev.lalogo.psstext.data.db.NoteStatus
 import dev.lalogo.psstext.data.db.NoteTag
 import dev.lalogo.psstext.data.db.Tag
 import dev.lalogo.psstext.data.db.VoiceNote
+import dev.lalogo.psstext.ingest.VOICE_NOTE_NAME
 import dev.lalogo.psstext.search.Normalizer
 import dev.lalogo.psstext.search.Vocabulary
 import dev.lalogo.psstext.work.TranscribeScheduler
 import java.util.UUID
+
+/** [skipped] counts the files that were already notes. [ids] has one note ID for each file, new or known. */
+data class ImportResult(val ids: List<Long>, val skipped: Int)
+
+/** Key of a shared file. The folder scan uses it to find a file that the user shared before. */
+fun shareDocumentId(name: String, size: Long) = "share:$name:$size"
+
+private class SharedFile(val name: String?, val size: Long?, val lastModified: Long?) {
+    val key: String? get() = if (name != null && size != null) shareDocumentId(name, size) else null
+}
+
+private const val DAY_MS = 24 * 60 * 60_000L
 
 /** User actions on chats and notes. Screens call this; jobs write through the DAOs. */
 class NoteRepository(private val context: Context, private val db: AppDatabase, private val vocabulary: Vocabulary) {
@@ -24,39 +40,86 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
     val notes get() = db.notes()
     val tags get() = db.tags()
 
-    /** Share-in (docs/PLAN.md 6.7): a note from a shared URI, transcribed now. [chatId] null means "No chat". */
-    suspend fun addShared(uri: Uri, chatId: Long?, receivedAt: Long = System.currentTimeMillis()): Long {
+    /**
+     * Share-in (docs/PLAN.md 6.7), in the given order. [chatId] null means "No chat". The file date sets the note time;
+     * with no date, now + index keeps the order. A file that is already a note is not added again (docs/INGEST-FAILURES.md I12).
+     */
+    suspend fun addSharedAll(uris: List<Uri>, chatId: Long?): ImportResult {
+        val now = System.currentTimeMillis()
+        val results = uris.mapIndexed { i, uri -> addShared(uri, chatId, now + i) }
+        return ImportResult(results.map { it.first }, results.count { !it.second })
+    }
+
+    /** Returns the note ID and true when the note is new. A known note leaves the trash: the user asked for it again. */
+    private suspend fun addShared(uri: Uri, chatId: Long?, fallbackAt: Long): Pair<Long, Boolean> {
+        val meta = meta(uri)
+        val receivedAt = meta.lastModified ?: fallbackAt
+        sameName(meta)?.let { return known(it) }
+        val duration = AudioDecoder.durationMs(context, uri) ?: 0L
+        sameAudio(meta, duration, receivedAt)?.let { return known(it) }
         // The share grant belongs to the activity intent and can end before the job reads the file (docs/ENGINE-FAILURES.md D8).
         // A grant to this app keeps read access until the process ends. The audio is not copied.
         runCatching { context.grantUriPermission(context.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        val duration = AudioDecoder.durationMs(context, uri) ?: 0L
+        val key = meta.key ?: ("share:" + UUID.randomUUID())
         val note = VoiceNote(
-            chatId = chatId, sender = null, documentId = "share:" + UUID.randomUUID(), uri = uri.toString(),
+            chatId = chatId, sender = null, documentId = key, uri = uri.toString(),
             receivedAt = receivedAt, durationMs = duration, status = NoteStatus.QUEUED, attribution = Attribution.MANUAL,
         )
         val id = db.notes().insert(note)
+        if (id == -1L) return (db.notes().byDocument(key)?.id ?: id) to false
         TranscribeScheduler.enqueue(context, id, expedited = true)
-        return id
+        return id to true
     }
 
-    /** Many shared files in the given order. The file date sets the note time; with no date, now + index keeps the order. */
-    suspend fun addSharedAll(uris: List<Uri>, chatId: Long?): List<Long> {
-        val now = System.currentTimeMillis()
-        return uris.mapIndexed { i, uri -> addShared(uri, chatId, lastModified(uri) ?: (now + i)) }
+    private suspend fun known(note: VoiceNote): Pair<Long, Boolean> {
+        db.notes().setTrashed(note.id, null)
+        return note.id to false
     }
 
-    // Only document providers give COLUMN_LAST_MODIFIED. Other share URIs return null or throw.
-    private fun lastModified(uri: Uri): Long? = runCatching {
-        context.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)?.use { c ->
-            c.takeIf { it.moveToFirst() && !it.isNull(0) }?.getLong(0)?.takeIf { it > 0 }
+    /** The same share key, or the WhatsApp folder note of the same file name. */
+    private suspend fun sameName(meta: SharedFile): VoiceNote? =
+        meta.key?.let { db.notes().byDocument(it) }
+            ?: meta.name?.takeIf { VOICE_NOTE_NAME.matches(it) }?.let { db.notes().byDocumentSuffix("/$it") }
+
+    /** The file name is not a WhatsApp name: match the duration within one day, then the size of the candidate file. */
+    private suspend fun sameAudio(meta: SharedFile, duration: Long, at: Long): VoiceNote? {
+        if (meta.size == null || duration <= 0 || meta.name?.let { VOICE_NOTE_NAME.matches(it) } == true) return null
+        return db.notes().withDuration(duration, at - DAY_MS, at + DAY_MS).firstOrNull { meta(it.uri.toUri()).size == meta.size }
+    }
+
+    // Some providers throw for unknown projection columns, so read all columns. A missing grant or file gives no metadata.
+    private fun meta(uri: Uri): SharedFile = runCatching {
+        context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            if (!c.moveToFirst()) return@use null
+            SharedFile(
+                name = c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 && !c.isNull(it) }?.let(c::getString),
+                size = c.long(OpenableColumns.SIZE),
+                lastModified = c.long(DocumentsContract.Document.COLUMN_LAST_MODIFIED),
+            )
         }
-    }.getOrNull()
+    }.getOrNull() ?: SharedFile(null, null, null)
+
+    private fun Cursor.long(column: String): Long? = getColumnIndex(column).takeIf { it >= 0 && !isNull(it) }?.let(this::getLong)?.takeIf { it > 0 }
+
+    /**
+     * Moves all notes of [sourceId] to [targetId] and hides the source chat (docs/ATTRIBUTION-FAILURES.md A12).
+     * The source row stays: its WhatsApp key then gives the target. The attribution and the target settings do not change.
+     */
+    suspend fun mergeChats(sourceId: Long, targetId: Long) {
+        db.withTransaction {
+            val target = db.chats().get(targetId) ?: return@withTransaction
+            val finalId = target.mergedInto ?: target.id
+            if (finalId == sourceId) return@withTransaction
+            db.notes().moveAll(sourceId, finalId)
+            db.chats().merge(sourceId, finalId)
+        }
+    }
 
     /** A chat the user names. Key "manual:<title>" keeps it apart from WhatsApp chats. */
     suspend fun createChat(title: String): Long {
         val clean = title.trim()
-        db.chats().find(Sources.SHARE, "manual:$clean")?.let { return it.id }
+        db.chats().findActive(Sources.SHARE, "manual:$clean")?.let { return it.id }
         return db.chats().insert(Chat(source = Sources.SHARE, key = "manual:$clean", title = clean))
     }
 

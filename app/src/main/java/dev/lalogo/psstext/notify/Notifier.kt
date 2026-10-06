@@ -29,7 +29,8 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
     fun createChannels() {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.channel_transcriptions), NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_WORK, context.getString(R.string.channel_work), NotificationManager.IMPORTANCE_MIN))
+        nm.deleteNotificationChannel("work")
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_WORK, context.getString(R.string.channel_work), NotificationManager.IMPORTANCE_LOW))
     }
 
     private fun canPost() = manager.areNotificationsEnabled() &&
@@ -111,12 +112,22 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         post(NEEDS_MODEL_BASE + noteId.toInt(), builder.build())
     }
 
+    /** The foreground notification of the queue (docs/ENGINE-FAILURES.md Q14). [done] requests of [total] are done. */
+    fun progress(done: Int, total: Int): Notification = NotificationCompat.Builder(context, CHANNEL_WORK)
+        .setSmallIcon(R.drawable.ic_mic)
+        .setContentTitle(context.getString(R.string.transcribing_progress, done + 1, total))
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setSilent(true)
+        .setProgress(total, done, false)
+        .build()
+
     @android.annotation.SuppressLint("MissingPermission")
     private fun post(id: Int, notification: Notification) = runCatching { manager.notify(id, notification) }
 
     companion object {
         const val CHANNEL = "transcriptions"
-        const val CHANNEL_WORK = "work"
+        const val CHANNEL_WORK = "queue"
         const val ACTION_OPEN_NOTE = "dev.lalogo.psstext.action.OPEN_NOTE"
         const val ACTION_DOWNLOAD_MODEL = "dev.lalogo.psstext.action.DOWNLOAD_MODEL"
         const val EXTRA_NOTE = "note_id"

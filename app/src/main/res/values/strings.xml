@@ -10,7 +10,7 @@
     <string name="notify_download_model">Download %1$s</string>
     <string name="action_copy">Copy</string>
     <string name="action_share">Share</string>
-    <string name="transcribing">Transcribing a voice note</string>
+    <string name="transcribing_progress">Transcribing %1$d of %2$d</string>
     <string name="lock_title">Psstext is locked</string>
     <string name="lock_unlock">Unlock</string>
     <string name="back">Back</string>
