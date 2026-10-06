@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -407,7 +408,12 @@ private fun GrantBanner(onGrant: () -> Unit) {
                 Text(stringResource(R.string.home_grant_title), style = MaterialTheme.typography.titleMedium)
             }
             Text(stringResource(R.string.home_grant_body), style = MaterialTheme.typography.bodyMedium)
-            PsstextButton(onClick = onGrant, modifier = Modifier.testTag("grant_folder")) { Text(stringResource(R.string.home_grant_button)) }
+            // The button takes the tertiary role of the card: a primary button on a tertiary container clashes.
+            PsstextButton(
+                onClick = onGrant,
+                modifier = Modifier.testTag("grant_folder"),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary),
+            ) { Text(stringResource(R.string.home_grant_button)) }
         }
     }
 }

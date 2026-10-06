@@ -83,6 +83,7 @@
     <string name="chat_detail_no_notification">No hay notificación de WhatsApp para esta nota. Puede ser una nota tuya.</string>
     <string name="chat_detail_unknown">Error desconocido.</string>
     <string name="chat_detail_needs_model">Se necesita un modelo para %1$s.</string>
+    <string name="chat_detail_needs_model_any">Se necesita un modelo para este idioma.</string>
     <string name="chat_download_model">Descargar %1$s</string>
     <string name="chat_downloading">Descargando…</string>
     <string name="chat_transcribe">Transcribir</string>

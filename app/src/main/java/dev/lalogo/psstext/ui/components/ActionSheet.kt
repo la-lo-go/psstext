@@ -4,6 +4,8 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -30,6 +32,7 @@ class SheetAction(val tag: String, val label: String, @param:DrawableRes val ico
 
 /**
  * The long-press menu of the app: a bottom sheet with large rounded action rows (Material 3 Expressive).
+ * Destructive actions form a separate group at the end, so a slip of the finger does not reach them.
  * Each row closes the sheet before it runs its action.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,11 +45,14 @@ fun ActionSheet(title: String?, actions: List<SheetAction>, onDismiss: () -> Uni
     ) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             header?.invoke()
             title?.let { Text(it, Modifier.padding(start = 8.dp, bottom = 8.dp), style = MaterialTheme.typography.titleLarge) }
-            actions.forEachIndexed { i, a -> ActionRow(a, first = i == 0, last = i == actions.lastIndex, onDismiss) }
+            actions.partition { !it.destructive }.toList().filter { it.isNotEmpty() }.forEachIndexed { g, group ->
+                if (g > 0) Spacer(Modifier.height(8.dp))
+                group.forEachIndexed { i, a -> ActionRow(a, first = i == 0, last = i == group.lastIndex, onDismiss) }
+            }
         }
     }
 }
@@ -68,7 +74,7 @@ private fun ActionRow(action: SheetAction, first: Boolean, last: Boolean, onDism
         contentColor = if (action.destructive) colors.onErrorContainer else colors.onSurface,
         modifier = Modifier.fillMaxWidth().testTag(action.tag),
     ) {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(action.icon), null, Modifier.size(24.dp))
             Text(action.label, Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
         }

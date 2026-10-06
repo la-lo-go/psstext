@@ -43,6 +43,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -116,6 +117,7 @@ import dev.lalogo.psstext.search.ParsedQuery
 import dev.lalogo.psstext.search.SearchEngine
 import dev.lalogo.psstext.search.TextTerm
 import dev.lalogo.psstext.ui.components.ActionSheet
+import dev.lalogo.psstext.ui.components.PsstextTonalButton
 import dev.lalogo.psstext.ui.components.ChatAvatar
 import dev.lalogo.psstext.ui.components.EmptyState
 import dev.lalogo.psstext.ui.components.NoteStatusChip
@@ -548,9 +550,16 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
         ) {
             Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val canSummarize = t != null && t.language in state.summaryLanguages && note.id !in state.summarizing
-                NoteHeader(item, state.chat?.isGroup == true)
-                if (note.attribution == Attribution.UNCONFIRMED) ConfirmBanner(note.id, state.chat?.title ?: stringResource(R.string.no_chat), host)
-                StatusAction(note, state, host)
+                val menu = @Composable { NoteCorner(item, host, canSummarize) }
+                // With no text, the status row is the first line: the menu sits beside it, so no empty row stays under it.
+                if (t == null) {
+                    Row {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { NoteStatusBlock(item, state, host) }
+                        menu()
+                    }
+                } else {
+                    NoteStatusBlock(item, state, host)
+                }
                 // The menu button floats in the top-right corner. The first line of the text stops before it and the
                 // other lines use the full width, under the button.
                 Box(Modifier.fillMaxWidth()) {
@@ -567,18 +576,30 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
                             }
                         }
                     }
-                    // The buttons keep their drawn size: the 48 dp touch minimum would make the first row taller than the text.
-                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                        Box(Modifier.align(Alignment.TopEnd).offset(y = (-4).dp)) {
-                            if (host.selecting) {
-                                Checkbox(checked = note.id in host.selected, onCheckedChange = null, modifier = Modifier.size(32.dp).testTag("select_note_${note.id}"))
-                            } else {
-                                NoteMenu(item, host, canSummarize)
-                            }
-                        }
-                    }
+                    if (t != null) Box(Modifier.align(Alignment.TopEnd)) { menu() }
                 }
                 PlayerBar(note, host.player) { TimeChip(note) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteStatusBlock(item: NoteItem, state: ChatUiState, host: NoteHost) {
+    NoteHeader(item, state.chat?.isGroup == true)
+    if (item.note.attribution == Attribution.UNCONFIRMED) ConfirmBanner(item.note.id, state.chat?.title ?: stringResource(R.string.no_chat), host)
+    StatusAction(item.note, state, host)
+}
+
+/** The selection checkbox or the menu button. They keep their drawn size: the 48 dp touch minimum would make the first row taller than the text. */
+@Composable
+private fun NoteCorner(item: NoteItem, host: NoteHost, canSummarize: Boolean) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        Box(Modifier.offset(y = (-4).dp)) {
+            if (host.selecting) {
+                Checkbox(checked = item.note.id in host.selected, onCheckedChange = null, modifier = Modifier.size(32.dp).testTag("select_note_${item.note.id}"))
+            } else {
+                NoteMenu(item, host, canSummarize)
             }
         }
     }
@@ -691,7 +712,10 @@ private fun StatusAction(note: VoiceNote, state: ChatUiState, host: NoteHost) {
                 Text(stringResource(R.string.chat_transcribe))
             }
             NoteStatus.FAILED -> if (!note.fileMissing) {
-                TextButton(onClick = { host.vm.retranscribe(note.id, null, null) }, modifier = Modifier.testTag("retry_${note.id}")) { Text(stringResource(R.string.chat_retry)) }
+                PsstextTonalButton(onClick = { host.vm.retranscribe(note.id, null, null) }, modifier = Modifier.testTag("retry_${note.id}")) {
+                    Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(ButtonDefaults.IconSize))
+                    Text(stringResource(R.string.chat_retry), Modifier.padding(start = ButtonDefaults.IconSpacing))
+                }
             }
             else -> Unit
         }
@@ -700,7 +724,7 @@ private fun StatusAction(note: VoiceNote, state: ChatUiState, host: NoteHost) {
 
 @Composable
 private fun detailText(note: VoiceNote): String? = when (note.status) {
-    NoteStatus.NEEDS_MODEL -> stringResource(R.string.chat_detail_needs_model, note.detail?.let(::languageName) ?: "?")
+    NoteStatus.NEEDS_MODEL -> note.detail?.let { stringResource(R.string.chat_detail_needs_model, languageName(it)) } ?: stringResource(R.string.chat_detail_needs_model_any)
     NoteStatus.FAILED, NoteStatus.SKIPPED -> stringResource(detailLabels[note.detail] ?: R.string.chat_detail_unknown)
     else -> null
 }
