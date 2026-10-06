@@ -3,6 +3,16 @@
 Scope: `ingest/NotificationParser.kt`, `ingest/Attribution.kt`, and the chat merge (`NoteRepository.mergeChats`, `ChatDao.findActive`). Plan: `docs/PLAN.md` sections 6.2 and 6.3.
 Each line gives the failure, the cause, and the required behavior.
 
+## How a file gets its chat
+
+A WhatsApp voice note file has a name like `PTT-20261006-WA0003.opus`: the date and a counter, with no contact. The notification has the contact and no file. The match key is therefore time, length and source app. The contact is the result, not a key.
+
+1. The source app: the folder says WhatsApp or WhatsApp Business. Only hints of the same source are candidates.
+2. The time: the file time and the time when the notification was posted must be within 3 min (A20).
+3. The length: the length of the file and the length in the notification text must be within 1 s, when both exist (A21).
+4. The nearest hint wins. The note is `CONFIRMED` when no other chat is a close candidate (A22, A23). Else `UNCONFIRMED`: the user decides.
+5. The hint gives the chat key, the title and the sender. A hint is used once (A25).
+
 ## Notification format
 
 | ID | Failure | Required behavior |

@@ -34,6 +34,8 @@ Gradle runs one connected test task for each project at a time. To run on a seco
 | E2E-TRANSLATE | `TranslateE2ETest` | Target language, translation on for one chat, language download, a note in airplane mode is translated. |
 | E2E-BACKUP | `BackupE2ETest` | Backup through the SAF picker, clear data, restore, same rows. |
 | E2E-NOTIFY | `NotifyE2ETest` | Copy and Share actions, private visibility with a public version, app lock hides the text, lock screen after the app leaves. |
+| E2E-NOTIFY-GROUP | `NotifyGroupE2ETest` | The queue notification names the contact of the running note. One group and one summary for each chat. The Start mode of the notification text cuts the text. |
+| E2E-FORMATS | `FormatsE2ETest` | Share AMR (narrowband and wideband), M4A, MP3 and 3GP clips with the MIME types that senders give, also a generic type. A file with no audio opens no picker. The clips are in `e2e/corpus/formats/`. |
 | H6 | `OrganizeE2ETest` | Delete with undo, restore from the Trash, edit the text, search the new word. |
 | E2E-A11Y | `A11yE2ETest` | Every clickable node has a label. Chat rows and notes give TalkBack custom actions. |
 

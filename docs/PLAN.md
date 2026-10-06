@@ -165,18 +165,20 @@ For each note, in this order:
 Load one engine at a time. Release the model before you load a different one. Keep the loaded model in memory for 2 minutes after the last job, then release it.
 
 ### 6.7 Share-in
-- Accept `ACTION_SEND` with `audio/*` (WhatsApp shares Opus as `audio/ogg`).
-- Ask for the chat: list of known chats, a new chat name, or "No chat".
+- Accept `ACTION_SEND` and `ACTION_SEND_MULTIPLE` with `audio/*` (WhatsApp shares Opus as `audio/ogg`) and `application/ogg`. Other apps share their own audio: a call recorder such as Cube ACR gives `.amr`. The platform decodes AMR (narrowband and wideband), AAC, MP3, 3GP and more. The decoder resamples to 16 kHz.
+- A recorder can give a weak type. The manifest also accepts `application/octet-stream`, `video/3gpp`, `video/3gpp2` and `video/mp4`. For these types the app checks that the file has an audio track. A file with no audio track opens no picker: a message says "Psstext reads audio files only." (docs/INGEST-FAILURES.md I60 to I67).
+- Ask for the chat with the chat picker: list of known chats, a new chat name, or "No chat".
 - Transcribe now (expedited work). Open the note when it is done.
 
 ### 6.8 Notification
 - Channel "Transcriptions": low importance (silent).
-- Group key: chat ID. One summary notification for each group.
-- Style: `BigTextStyle` with the full text (translation first when present).
-- `VISIBILITY_PRIVATE` with a public version: "New transcription from <chat>".
+- Group key: chat ID, so one contact is one group. One summary notification for each group: the chat title, the count, and one line for each note ("Sender: start of text"), at most 5.
+- Style: `BigTextStyle`. Setting "Notification text": the full text (default) or the start (100 characters, cut at a word). Translation first when present. Copy and Share always use the full text.
+- `VISIBILITY_PRIVATE` with a public version: "New transcription from <chat>". With the app lock on, no notification shows the transcript.
 - Action Copy: a broadcast receiver writes to the clipboard.
 - Action Share: `PendingIntent.getActivity` with a chooser intent. Do not start an activity from a receiver (Android 12 trampoline rule).
 - Tap: open the note in the app.
+- Queue notification (channel "Background work"): "Transcribing 2 of 5" with the chat of the running note under it (and the sender in a group). No name for a muted chat or a note with no chat. The lock screen shows the progress only.
 
 ## 7. Model catalog
 
