@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -45,6 +47,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.lalogo.psstext.R
 
@@ -80,7 +84,10 @@ fun SegmentedGroup(title: String?, rows: List<@Composable (Segment) -> Unit>, mo
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun segmentShapes(segment: Segment) = ListItemDefaults.segmentedShapes(segment.index, segment.count)
+private fun segmentShapes(segment: Segment) = ListItemDefaults.segmentedShapes(segment.index, segment.count).let {
+    // The default selected shape is fully round. A checked switch row is not a selection: it keeps its place in the group.
+    it.copy(selectedShape = it.shape)
+}
 
 /**
  * Rows sit on surfaceContainer so the group reads as one block on the page. A checked switch row keeps the same
@@ -112,20 +119,43 @@ fun SegmentedRow(
     enabled: Boolean = true,
     danger: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
-    onClick: () -> Unit,
+    leading: (@Composable () -> Unit)? = icon?.let { { Icon(painterResource(it), null) } },
+    overline: String? = null,
+    titleLines: Int = 1,
+    onClick: (() -> Unit)?,
 ) {
     val error = MaterialTheme.colorScheme.error
-    SegmentedListItem(
-        onClick = onClick,
-        shapes = segmentShapes(segment),
-        modifier = Modifier.fillMaxWidth().testTag(tag),
-        enabled = enabled,
-        leadingContent = icon?.let { { Icon(painterResource(it), null) } },
-        trailingContent = trailing,
-        supportingContent = value?.let { { Text(it) } },
-        colors = if (danger) rowColors(error, error) else rowColors(),
-    ) { Text(title) }
+    val colors = if (danger) rowColors(error, error) else rowColors()
+    val headline = @Composable { Text(title, maxLines = titleLines, overflow = TextOverflow.Ellipsis) }
+    val supporting = value?.let { @Composable { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } }
+    val over = overline?.let { @Composable { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+    val modifier = Modifier.fillMaxWidth().testTag(tag)
+    // A row with no action (a trash item: its button restores it) must not show a press state.
+    if (onClick == null) {
+        SegmentedListItem(segmentShapes(segment), modifier, enabled, leading, trailing, over, supporting, colors = colors, content = headline)
+    } else {
+        SegmentedListItem(
+            onClick = onClick,
+            shapes = segmentShapes(segment),
+            modifier = modifier,
+            enabled = enabled,
+            leadingContent = leading,
+            trailingContent = trailing,
+            overlineContent = over,
+            supportingContent = supporting,
+            colors = colors,
+            content = headline,
+        )
+    }
 }
+
+/** Gap between the rows of a segmented lazy list. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+val SegmentGap: Dp = ListItemDefaults.SegmentedGap
+
+/** Items of a lazy list drawn as one segmented group. */
+fun <T> LazyListScope.segmentedItems(items: List<T>, key: (T) -> Any, row: @Composable (Segment, T) -> Unit) =
+    itemsIndexed(items, key = { _, item -> key(item) }) { i, item -> row(Segment(i, items.size), item) }
 
 /** A row with a switch. The whole row toggles. The thumb shows a check while on (Expressive switch). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -170,6 +200,14 @@ fun SegmentedSwitchRow(
 fun SegmentedBox(segment: Segment, content: @Composable ColumnScope.() -> Unit) {
     Surface(shape = segmentShapes(segment).shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 12.dp), content = content)
+    }
+}
+
+/** A rich row (a model with its actions) with the shape of its place in a segmented group. */
+@Composable
+fun SegmentedCard(segment: Segment, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surfaceContainer, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier.fillMaxWidth(), shape = segmentShapes(segment).shape, color = color) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 

@@ -39,8 +39,6 @@
 
     <!-- Share -->
     <string name="share_title">Transcribe for which chat?</string>
-    <string name="share_new_chat">New chat name</string>
-    <string name="share_create">Create</string>
     <string name="share_no_chat_hint">Keep the note with no chat</string>
 
     <!-- Chat -->
@@ -134,10 +132,6 @@
     <string name="home_queue">Transcribing %1$d · %2$d in the queue</string>
     <string name="chat_setting_merge">Merge with another chat…</string>
     <string name="chat_setting_merge_hint">Move all the notes of this chat to a different chat</string>
-    <string name="chat_merge_pick_title">Merge with</string>
-    <string name="chat_merge_confirm_title">Merge into %1$s?</string>
-    <string name="chat_merge_confirm_text">All the notes of %1$s move to %2$s. Future voice notes of %1$s also go to %2$s.</string>
-    <string name="chat_merge">Merge</string>
     <string name="home_rename">Rename</string>
     <string name="home_rename_title">Rename chat</string>
     <string name="home_rename_label">Chat name</string>
@@ -153,8 +147,6 @@
     <string name="home_chat_deleted">Notes of the chat moved to Trash</string>
     <string name="home_move_all">Move all to a chat…</string>
     <string name="home_move_all_title">Move all notes to</string>
-    <string name="home_new_chat">New chat name</string>
-    <string name="home_create">Create</string>
     <string name="home_delete_all">Delete all</string>
     <plurals name="home_notes_deleted">
         <item quantity="one">%1$d note moved to Trash</item>
@@ -168,4 +160,9 @@
     <string name="chat_more">More options</string>
     <string name="chat_rename">Rename chat</string>
     <string name="chat_rename_label">Chat name</string>
+    <string name="picker_search">Search chats</string>
+    <string name="picker_search_or_create">Search or name a new chat</string>
+    <string name="picker_create">New chat “%1$s”</string>
+    <string name="picker_none">No chat has this name</string>
+    <string name="picker_current">Current chat</string>
 </resources>

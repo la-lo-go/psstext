@@ -98,7 +98,7 @@ private fun TranscriptionSection(state: SettingsUiState, onNavigate: (AppDestina
         stringResource(R.string.settings_section_transcription),
         listOf(
             // The Models screen holds all model choices: download, default and delete. The label shows the current default.
-            { SegmentedRow(it, stringResource(R.string.settings_models), stringResource(R.string.settings_models_default, model), "settings_models", R.drawable.ic_memory) { onNavigate(AppDestination.Models) } },
+            { SegmentedRow(it, stringResource(R.string.settings_models), model, "settings_models", R.drawable.ic_memory) { onNavigate(AppDestination.Models) } },
             { SegmentedRow(it, stringResource(R.string.settings_language), languageLabel(s.globalLanguage), "settings_language", R.drawable.ic_language) { open(SettingsDialog.LANGUAGE) } },
             { SegmentedRow(it, stringResource(R.string.settings_translate_target), targetLabel(s.translateTarget), "settings_translate_target", R.drawable.ic_translate) { open(SettingsDialog.TARGET) } },
             { SegmentedRow(it, stringResource(R.string.settings_battery), stringResource(s.batteryMode.label()), "settings_battery", R.drawable.ic_schedule) { open(SettingsDialog.BATTERY) } },
@@ -114,7 +114,7 @@ private fun GeneralSection(state: SettingsUiState, onAction: (SettingsAction) ->
         listOf(
             {
                 SegmentedSwitchRow(
-                    it, stringResource(R.string.settings_wifi_only), stringResource(R.string.settings_wifi_only_body), "settings_wifi_only", s.wifiOnly,
+                    it, stringResource(R.string.settings_wifi_only), null, "settings_wifi_only", s.wifiOnly,
                     icon = R.drawable.ic_download,
                 ) { on -> onAction(SettingsAction.SetWifiOnly(on)) }
             },
@@ -122,7 +122,7 @@ private fun GeneralSection(state: SettingsUiState, onAction: (SettingsAction) ->
                 SegmentedSwitchRow(
                     it,
                     stringResource(R.string.settings_app_lock),
-                    stringResource(if (state.canLock || s.appLock) R.string.settings_app_lock_body else R.string.settings_app_lock_unavailable),
+                    if (state.canLock || s.appLock) null else stringResource(R.string.settings_app_lock_unavailable),
                     "settings_app_lock",
                     checked = s.appLock,
                     icon = R.drawable.ic_lock,
@@ -196,12 +196,12 @@ private fun DataSection(state: SettingsUiState, onAction: (SettingsAction) -> Un
     SegmentedGroup(
         stringResource(R.string.settings_section_data),
         listOf(
-            { SegmentedRow(it, stringResource(R.string.settings_export), stringResource(R.string.settings_export_body), "settings_export", R.drawable.ic_file_open, idle) { export.launch("psstext-export-$date.md") } },
+            { SegmentedRow(it, stringResource(R.string.settings_export), null, "settings_export", R.drawable.ic_file_open, idle) { export.launch("psstext-export-$date.md") } },
             { SegmentedRow(it, stringResource(R.string.settings_backup), stringResource(R.string.settings_backup_body), "settings_backup", R.drawable.ic_upload_file, idle) { backup.launch("psstext-backup-$date.json") } },
-            { SegmentedRow(it, stringResource(R.string.settings_restore), stringResource(R.string.settings_restore_body), "settings_restore", R.drawable.ic_history, idle) { open(SettingsDialog.RESTORE) } },
+            { SegmentedRow(it, stringResource(R.string.settings_restore), null, "settings_restore", R.drawable.ic_history, idle) { open(SettingsDialog.RESTORE) } },
             {
                 SegmentedRow(
-                    it, stringResource(R.string.settings_delete_all), stringResource(R.string.settings_delete_all_body), "settings_delete_all",
+                    it, stringResource(R.string.settings_delete_all), null, "settings_delete_all",
                     R.drawable.ic_delete_forever, idle, danger = true,
                 ) { open(SettingsDialog.DELETE_ALL) }
             },

@@ -151,14 +151,17 @@ class ChatViewModel(
     fun edit(noteId: Long, text: String) = act { repo.editText(noteId, text) }
     fun undoEdit(noteId: Long) = act { repo.undoEdit(noteId) }
     fun retranscribe(noteId: Long, modelId: String?, language: String?) = repo.retranscribe(noteId, modelId, language)
-    fun move(noteId: Long, toChatId: Long?) = act { repo.move(noteId, toChatId) }
     fun confirm(noteId: Long) = act { repo.confirm(noteId) }
     fun trash(noteId: Long) = act { repo.trash(noteId) }
     fun restore(noteId: Long) = act { repo.restore(noteId) }
     fun transcribeSkipped(noteId: Long) = act { repo.transcribeSkipped(noteId) }
     fun download(modelId: String) = act { models.download(modelId, allowMetered = false) }
 
-    fun moveAll(ids: Set<Long>, toChatId: Long?) = act { ids.forEach { repo.move(it, toChatId) } }
+    /** A non-blank [newName] wins over [toChatId]: the repository finds that chat or makes it. */
+    fun moveAll(ids: Set<Long>, toChatId: Long?, newName: String? = null) = act {
+        val target = newName?.takeIf { it.isNotBlank() }?.let { repo.createChat(it) } ?: toChatId
+        ids.forEach { repo.move(it, target) }
+    }
     fun setFavoriteAll(ids: Set<Long>, on: Boolean) = act { ids.forEach { repo.setFavorite(it, on) } }
     fun addTagAll(ids: Set<Long>, name: String) = act { ids.forEach { repo.addTag(it, name) } }
     fun removeTagAll(ids: Set<Long>, tagId: Long) = act { ids.forEach { repo.removeTag(it, tagId) } }

@@ -27,12 +27,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.Sources
+import dev.lalogo.psstext.data.db.ActionCount
 import dev.lalogo.psstext.data.db.Chat
 import dev.lalogo.psstext.data.db.ChatSummary
 import dev.lalogo.psstext.data.db.NoteItem
@@ -86,7 +87,10 @@ import dev.lalogo.psstext.search.QueryToken
 import dev.lalogo.psstext.search.SearchEngine
 import dev.lalogo.psstext.search.SearchResult
 import dev.lalogo.psstext.ui.components.ActionSheet
+import dev.lalogo.psstext.ui.components.AddFab
 import dev.lalogo.psstext.ui.components.ChatAvatar
+import dev.lalogo.psstext.ui.components.ChatPicker
+import dev.lalogo.psstext.ui.components.MergeConfirmDialog
 import dev.lalogo.psstext.ui.components.ConfirmDialog
 import dev.lalogo.psstext.ui.components.EmptyState
 import dev.lalogo.psstext.ui.components.GroupedMenu
@@ -188,13 +192,8 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
         topBar = { HomeTopBar(query, state.tokens, vm, onNavigate) },
         snackbarHost = { PsstextSnackbarHost(snackbar) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                text = { Text(stringResource(R.string.home_transcribe_file)) },
-                icon = { Icon(painterResource(R.drawable.ic_file_open), null) },
-                onClick = { filePicker.launch(arrayOf("audio/*", "application/ogg")) },
-                // The FAB node needs its own label: the merged text is not exposed on every API level (E2E-A11Y).
-                modifier = Modifier.testTag("transcribe_file").semantics { contentDescription = transcribeLabel },
-            )
+            // A plain "+" imports audio files to transcribe.
+            AddFab(transcribeLabel, "transcribe_file") { filePicker.launch(arrayOf("audio/*", "application/ogg")) }
         },
     ) { padding ->
         LazyColumn(
@@ -225,18 +224,18 @@ private fun HomeDialogs(dialog: HomeDialog, chats: List<Chat>, vm: HomeViewModel
     val close = { onChange(null) }
     when (dialog) {
         is HomeDialog.Rename -> RenameDialog(dialog.chat.title, { vm.rename(dialog.chat, it); close() }, close)
-        is HomeDialog.MergePick -> PickChatDialog(
+        is HomeDialog.MergePick -> ChatPicker(
             stringResource(R.string.home_merge_title),
             chats.filter { it.id != dialog.chat.id },
-            "merge_chat_",
+            "merge",
             onPick = { onChange(HomeDialog.MergeConfirm(dialog.chat, it)) },
             onDismiss = close,
         )
-        is HomeDialog.MergeConfirm -> MergeConfirmDialog(dialog.source, dialog.target, { vm.merge(dialog.source, dialog.target); close() }, close)
-        HomeDialog.MoveAll -> PickChatDialog(
+        is HomeDialog.MergeConfirm -> MergeConfirmDialog(dialog.source.title, dialog.target.title, { vm.merge(dialog.source, dialog.target); close() }, close)
+        HomeDialog.MoveAll -> ChatPicker(
             stringResource(R.string.home_move_all_title),
             chats,
-            "move_all_chat_",
+            "move_all",
             onPick = { vm.moveUnassigned(it.id, null); close() },
             onDismiss = close,
             onCreate = { vm.moveUnassigned(null, it); close() },
@@ -268,65 +267,6 @@ private fun RenameDialog(title: String, onSave: (String) -> Unit, onDismiss: () 
     }
 }
 
-/**
- * A list of chats. Each row has the tag [tagPrefix] + chat ID.
- * With [onCreate], a text field also gives a chat by name: the repository finds it or makes it.
- */
-@Composable
-private fun PickChatDialog(
-    title: String,
-    chats: List<Chat>,
-    tagPrefix: String,
-    onPick: (Chat) -> Unit,
-    onDismiss: () -> Unit,
-    onCreate: ((String) -> Unit)? = null,
-) {
-    var name by rememberSaveable { mutableStateOf("") }
-    PsstextDialog(
-        onDismiss = onDismiss,
-        title = title,
-        confirmButton = { PsstextTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    ) {
-        Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-            if (onCreate != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        name,
-                        { name = it },
-                        Modifier.weight(1f).testTag("move_all_new_name"),
-                        label = { Text(stringResource(R.string.home_new_chat)) },
-                        singleLine = true,
-                    )
-                    PsstextTonalButton(onClick = { onCreate(name) }, enabled = name.isNotBlank(), modifier = Modifier.testTag("move_all_create")) {
-                        Text(stringResource(R.string.home_create))
-                    }
-                }
-            }
-            chats.forEach { chat ->
-                ListItem(
-                    headlineContent = { Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingContent = { ChatAvatar(chat.title, chat.avatarPath, isGroup = chat.isGroup) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable { onPick(chat) }.testTag("$tagPrefix${chat.id}"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MergeConfirmDialog(source: Chat, target: Chat, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    ConfirmDialog(
-        title = stringResource(R.string.home_merge_confirm_title, target.title),
-        text = stringResource(R.string.home_merge_confirm_text, source.title, target.title),
-        confirmLabel = stringResource(R.string.home_merge),
-        confirmTag = "confirm_merge",
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-        icon = R.drawable.ic_drive_file_move,
-    )
-}
-
 private val FAB_SPACE = 88.dp
 
 @Composable
@@ -354,7 +294,10 @@ private fun OverflowMenu(onNavigate: (AppDestination) -> Unit) {
     }
 }
 
-/** Chips and typed operators are the same data (docs/PLAN.md 8.2): a chip edits the query text, the text makes the chips. */
+/**
+ * Chips and typed operators are the same data (docs/PLAN.md 8.2): a chip edits the query text, the text makes the chips.
+ * The usual operators are filter chips that toggle. Other typed operators show as input chips with a remove icon.
+ */
 @Composable
 private fun FilterChips(query: String, tokens: List<QueryToken>, onRemove: (QueryToken) -> Unit, onAdd: (String) -> Unit) {
     val present = remember(query) { query.split(' ').toSet() }
@@ -362,13 +305,15 @@ private fun FilterChips(query: String, tokens: List<QueryToken>, onRemove: (Quer
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        tokens.forEach { TokenChip(it, onRemove) }
-        FILTER_SUGGESTIONS.filter { it !in present }.forEach { op ->
-            AssistChip(
-                onClick = { onAdd(op) },
+        tokens.filter { it.text !in FILTER_SUGGESTIONS }.forEach { TokenChip(it, onRemove) }
+        FILTER_SUGGESTIONS.forEach { op ->
+            val on = op in present
+            FilterChip(
+                selected = on,
+                onClick = { tokens.firstOrNull { it.text == op }?.let(onRemove) ?: onAdd(op) },
                 label = { Text(op) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.search_add_filter), Modifier.size(18.dp)) },
-                modifier = Modifier.testTag("add_filter_$op"),
+                leadingIcon = if (on) ({ Icon(painterResource(R.drawable.ic_check), null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                modifier = Modifier.testTag(if (on) "filter_$op" else "add_filter_$op"),
             )
         }
     }
@@ -456,7 +401,7 @@ private fun ChatRow(s: ChatSummary, selected: Boolean, actions: RowActions) {
             headlineContent = { Text(s.chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             supportingContent = { Text(s.lastText ?: stringResource(R.string.home_no_text), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingContent = { ChatAvatar(s.chat.title, s.chat.avatarPath, isGroup = s.chat.isGroup) },
-            trailingContent = { RowTrailing(s.lastAt?.let { shortTime(context, it) }, s.actionCount, s.chat.pinned) },
+            trailingContent = { RowTrailing(s.lastAt?.let { shortTime(context, it) }, ActionCount(s.actionCount, s.failedCount), s.chat.pinned) },
             colors = rowColors(selected),
             modifier = Modifier
                 .combinedClickable(onClick = { actions.open(s.chat.id) }, onLongClick = { menu = true })
@@ -485,7 +430,7 @@ private fun ChatRowSheet(chat: Chat, pinLabel: String, archiveLabel: String, ren
             SheetAction("row_pin", pinLabel, R.drawable.ic_push_pin) { actions.pin(chat, !chat.pinned) },
             SheetAction("row_archive", archiveLabel, R.drawable.ic_archive) { actions.archive(chat) },
             SheetAction("row_mute", muteLabel, if (chat.muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { actions.mute(chat, !chat.muted) },
-            SheetAction("row_merge", mergeLabel, R.drawable.ic_drive_file_move) { actions.dialog(HomeDialog.MergePick(chat)) },
+            SheetAction("row_merge", mergeLabel, R.drawable.ic_drive_file_move, group = 1) { actions.dialog(HomeDialog.MergePick(chat)) },
             SheetAction("row_delete", deleteLabel, R.drawable.ic_delete, destructive = true) { actions.delete(chat) },
         ),
         onDismiss = onDismiss,
@@ -525,14 +470,21 @@ private fun SwipeBackground(direction: SwipeToDismissBoxValue, pinLabel: String,
 }
 
 @Composable
-private fun RowTrailing(time: String?, actionCount: Int, pinned: Boolean) {
+private fun RowTrailing(time: String?, count: ActionCount, pinned: Boolean) {
+    val actionCount = count.actions
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         time?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (pinned) Icon(painterResource(R.drawable.ic_push_pin), stringResource(R.string.home_pinned), Modifier.size(16.dp))
             if (actionCount > 0) {
                 val description = pluralStringResource(R.plurals.home_needs_action, actionCount, actionCount)
-                Badge(Modifier.semantics { contentDescription = description }) { Text("$actionCount") }
+                // Red only when a note failed. Notes to confirm or that wait for a model are not errors.
+                val colors = MaterialTheme.colorScheme
+                Badge(
+                    Modifier.semantics { contentDescription = description },
+                    containerColor = if (count.failed > 0) colors.error else colors.tertiary,
+                    contentColor = if (count.failed > 0) colors.onError else colors.onTertiary,
+                ) { Text("$actionCount") }
             }
         }
     }
@@ -540,7 +492,7 @@ private fun RowTrailing(time: String?, actionCount: Int, pinned: Boolean) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NoChatRow(actionCount: Int, selected: Boolean, actions: RowActions) {
+private fun NoChatRow(actionCount: ActionCount, selected: Boolean, actions: RowActions) {
     var menu by remember { mutableStateOf(false) }
     val noChat = stringResource(R.string.no_chat)
     ListItem(

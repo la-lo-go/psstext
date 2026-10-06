@@ -117,6 +117,8 @@ import dev.lalogo.psstext.search.ParsedQuery
 import dev.lalogo.psstext.search.SearchEngine
 import dev.lalogo.psstext.search.TextTerm
 import dev.lalogo.psstext.ui.components.ActionSheet
+import dev.lalogo.psstext.ui.components.GroupedMenu
+import dev.lalogo.psstext.ui.components.quickResize
 import dev.lalogo.psstext.ui.components.PsstextTonalButton
 import dev.lalogo.psstext.ui.components.ChatAvatar
 import dev.lalogo.psstext.ui.components.EmptyState
@@ -324,7 +326,7 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
                 val common = chosenItems.map { item -> item.tags.map { it.id }.toSet() }.reduceOrNull { a, b -> a intersect b }.orEmpty()
                 TagsDialog(common, state.tags, { vm.addTagAll(chosen, it) }, { vm.removeTagAll(chosen, it) }, close)
             }
-            BulkDialog.MOVE -> MoveDialog(state.chats, chatId, { vm.moveAll(chosen, it); close() }, close)
+            BulkDialog.MOVE -> MovePicker(state.chats, chatId, { id, name -> vm.moveAll(chosen, id, name); close() }, close)
         }
     }
 }
@@ -381,24 +383,25 @@ private fun ScrollOnLoad(state: ChatUiState, rows: List<Entry>, focusNoteId: Lon
 @Composable
 private fun ChatBar(state: ChatUiState, chatId: Long?, showBack: Boolean, onBack: () -> Unit, onAction: (ChatAction) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val pick: (ChatAction) -> Unit = {
-        open = false
-        onAction(it)
-    }
+    // Search has its own button in the bar, so the menu does not repeat it.
+    val groups = listOf(
+        listOfNotNull(
+            SheetAction("chat_select_all", stringResource(R.string.chat_select_all), R.drawable.ic_done_all) { onAction(ChatAction.SELECT_ALL) }.takeIf { state.notes.isNotEmpty() },
+        ),
+        listOfNotNull(
+            state.chat?.let { SheetAction("chat_rename", stringResource(R.string.chat_rename), R.drawable.ic_edit) { onAction(ChatAction.RENAME) } },
+            state.chat?.let { SheetAction("chat_settings", stringResource(R.string.chat_settings), R.drawable.ic_tune) { onAction(ChatAction.SETTINGS) } },
+        ),
+    ).filter { it.isNotEmpty() }
     TopAppBar(
         title = { ChatTitle(state, chatId) },
         navigationIcon = { if (showBack) BarAction("back", R.string.back, R.drawable.ic_arrow_back, onBack) },
         actions = {
             BarAction("chat_search", R.string.chat_search, R.drawable.ic_search) { onAction(ChatAction.SEARCH) }
-            Box {
-                BarAction("chat_menu", R.string.chat_more, R.drawable.ic_more_vert) { open = true }
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.windowTestTags(), shape = RoundedCornerShape(16.dp)) {
-                    if (state.notes.isNotEmpty()) MenuItem("chat_select_all", R.string.chat_select_all, R.drawable.ic_done_all) { pick(ChatAction.SELECT_ALL) }
-                    MenuItem("chat_menu_search", R.string.chat_search, R.drawable.ic_search) { pick(ChatAction.SEARCH) }
-                    if (state.chat != null) {
-                        MenuItem("chat_rename", R.string.chat_rename, R.drawable.ic_edit) { pick(ChatAction.RENAME) }
-                        MenuItem("chat_settings", R.string.chat_settings, R.drawable.ic_tune) { pick(ChatAction.SETTINGS) }
-                    }
+            if (groups.isNotEmpty()) {
+                Box {
+                    BarAction("chat_menu", R.string.chat_more, R.drawable.ic_more_vert) { open = true }
+                    GroupedMenu(expanded = open, onDismiss = { open = false }, groups = groups)
                 }
             }
         },
@@ -474,7 +477,7 @@ private fun NoteDialogs(kind: DialogKind, item: NoteItem, state: ChatUiState, vm
         DialogKind.TAGS -> TagsDialog(item.tags.map { it.id }.toSet(), state.tags, { vm.addTag(id, it) }, { vm.removeTag(id, it) }, onDismiss)
         DialogKind.EDIT -> EditDialog(item.transcript?.text.orEmpty(), { vm.edit(id, it); onDismiss() }, onDismiss)
         DialogKind.RETRANSCRIBE -> RetranscribeDialog(state.models, state.languages, { model, lang -> vm.retranscribe(id, model, lang); onDismiss() }, onDismiss)
-        DialogKind.MOVE -> MoveDialog(state.chats, item.note.chatId, { vm.move(id, it); onDismiss() }, onDismiss)
+        DialogKind.MOVE -> MovePicker(state.chats, item.note.chatId, { to, name -> vm.moveAll(setOf(id), to, name); onDismiss() }, onDismiss)
     }
 }
 
@@ -636,22 +639,23 @@ private fun noteActions(context: Context, item: NoteItem, host: NoteHost, canSum
     val note = item.note
     val t = item.transcript
     val text = t?.let { it.translation ?: it.text }
-    fun action(tag: String, @StringRes label: Int, @DrawableRes icon: Int, run: () -> Unit) = SheetAction(tag, context.getString(label), icon, onClick = run)
+    // Groups by intent: give the text away, organize the note, redo it, delete it.
+    fun action(tag: String, @StringRes label: Int, @DrawableRes icon: Int, group: Int, run: () -> Unit) = SheetAction(tag, context.getString(label), icon, group = group, onClick = run)
     val favorite = if (note.favorite) {
-        action("action_favorite", R.string.chat_action_unfavorite, R.drawable.ic_star_filled) { host.vm.setFavorite(note.id, false) }
+        action("action_favorite", R.string.chat_action_unfavorite, R.drawable.ic_star_filled, 1) { host.vm.setFavorite(note.id, false) }
     } else {
-        action("action_favorite", R.string.chat_action_favorite, R.drawable.ic_star) { host.vm.setFavorite(note.id, true) }
+        action("action_favorite", R.string.chat_action_favorite, R.drawable.ic_star, 1) { host.vm.setFavorite(note.id, true) }
     }
     return listOfNotNull(
-        text?.let { action("action_copy", R.string.chat_action_copy, R.drawable.ic_content_copy) { copy(context, it) } },
-        text?.let { action("action_share", R.string.chat_action_share, R.drawable.ic_share) { share(context, it) } },
+        text?.let { action("action_copy", R.string.chat_action_copy, R.drawable.ic_content_copy, 0) { copy(context, it) } },
+        text?.let { action("action_share", R.string.chat_action_share, R.drawable.ic_share, 0) { share(context, it) } },
         favorite,
-        action("action_tags", R.string.chat_action_tags, R.drawable.ic_label) { host.dialog(DialogKind.TAGS, note.id) },
-        action("action_summarize", R.string.chat_action_summarize, R.drawable.ic_auto_awesome) { host.summarize(note.id) }.takeIf { canSummarize },
-        t?.let { action("action_edit", R.string.chat_action_edit, R.drawable.ic_edit) { host.dialog(DialogKind.EDIT, note.id) } },
-        t?.previousText?.let { action("action_undo_edit", R.string.chat_action_undo_edit, R.drawable.ic_undo) { host.vm.undoEdit(note.id) } },
-        action("action_retranscribe", R.string.chat_action_retranscribe, R.drawable.ic_refresh) { host.dialog(DialogKind.RETRANSCRIBE, note.id) },
-        action("action_move", R.string.chat_action_move, R.drawable.ic_drive_file_move) { host.dialog(DialogKind.MOVE, note.id) },
+        action("action_tags", R.string.chat_action_tags, R.drawable.ic_label, 1) { host.dialog(DialogKind.TAGS, note.id) },
+        action("action_summarize", R.string.chat_action_summarize, R.drawable.ic_auto_awesome, 1) { host.summarize(note.id) }.takeIf { canSummarize },
+        t?.let { action("action_edit", R.string.chat_action_edit, R.drawable.ic_edit, 1) { host.dialog(DialogKind.EDIT, note.id) } },
+        t?.previousText?.let { action("action_undo_edit", R.string.chat_action_undo_edit, R.drawable.ic_undo, 1) { host.vm.undoEdit(note.id) } },
+        action("action_retranscribe", R.string.chat_action_retranscribe, R.drawable.ic_refresh, 2) { host.dialog(DialogKind.RETRANSCRIBE, note.id) },
+        action("action_move", R.string.chat_action_move, R.drawable.ic_drive_file_move, 2) { host.dialog(DialogKind.MOVE, note.id) },
         SheetAction("action_delete", context.getString(R.string.chat_action_delete), R.drawable.ic_delete, destructive = true) { host.delete(note.id) },
     )
 }
@@ -813,7 +817,9 @@ private fun Collapsible(tag: String, force: Boolean = false, focus: Int = -1, te
         layout == null && !force && !open -> Modifier.heightIn(max = with(density) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() } * COLLAPSED_LINES).clipToBounds()
         else -> Modifier.padding(bottom = if (cut && !roomAtEnd) button else 0.dp)
     }
-    Box {
+    // The resize animation joins after the first text layout: the jump from the height estimate must not animate, or
+    // the list moves while it scrolls. A modifier that joins measures its first size without an animation.
+    Box(if (layout != null) Modifier.quickResize() else Modifier) {
         Box(viewport) { text { layout = it } }
         if (cut) {
             FilledTonalIconButton(onClick = { open = !open }, modifier = Modifier.align(Alignment.BottomEnd).size(button).testTag(tag)) {

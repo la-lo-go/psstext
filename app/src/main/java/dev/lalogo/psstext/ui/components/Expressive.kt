@@ -1,7 +1,9 @@
 package dev.lalogo.psstext.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,7 +14,17 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +37,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.lalogo.psstext.R
 
@@ -151,3 +165,48 @@ private fun GroupedMenuItem(action: SheetAction, shape: Shape, onDismiss: () -> 
         colors = if (action.destructive) MenuDefaults.itemColors(textColor = colors.error, leadingIconColor = colors.error) else MenuDefaults.itemColors(),
     )
 }
+
+/**
+ * Floating "+" button. The [label] is the content description and the long-press tooltip: the icon alone does not say
+ * what it adds. The node carries the label itself, because the merged text is not exposed on every API level (E2E-A11Y).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddFab(label: String, tag: String, onClick: () -> Unit) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        FloatingActionButton(onClick = onClick, modifier = Modifier.testTag(tag).semantics { contentDescription = label }) {
+            Icon(painterResource(R.drawable.ic_add), null)
+        }
+    }
+}
+
+/**
+ * Play and pause of a voice note: a filled toggle whose shape morphs from a circle (paused) to a rounded square
+ * (playing), so the state shows in the shape as well as in the icon.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PlayToggle(playing: Boolean, enabled: Boolean, description: String, modifier: Modifier = Modifier, onToggle: () -> Unit) {
+    FilledIconToggleButton(
+        checked = playing,
+        onCheckedChange = { onToggle() },
+        modifier = modifier.size(IconButtonDefaults.smallContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide)),
+        enabled = enabled,
+        shapes = IconButtonDefaults.toggleableShapes(),
+        colors = IconButtonDefaults.filledIconToggleButtonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            checkedContainerColor = MaterialTheme.colorScheme.primary,
+            checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+    ) {
+        Icon(painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow), description)
+    }
+}
+
+/** Fast standard resize for content that opens and closes in place, such as a long transcript. */
+fun Modifier.quickResize(): Modifier = animateContentSize(MotionScheme.standard().fastSpatialSpec())

@@ -34,6 +34,8 @@ import dev.lalogo.psstext.data.db.Tag
 import dev.lalogo.psstext.engine.CatalogModel
 import dev.lalogo.psstext.ui.components.SectionHeader
 import dev.lalogo.psstext.ui.components.languageName
+import dev.lalogo.psstext.ui.components.ChatPicker
+import dev.lalogo.psstext.ui.components.NoChatTarget
 import dev.lalogo.psstext.ui.components.windowTestTags
 
 /** One choice of a radio list. [value] null is the "Automatic" or "Default" choice. */
@@ -174,19 +176,17 @@ fun RetranscribeDialog(models: List<CatalogModel>, languages: List<String>, onCo
     )
 }
 
+/** Move one or more notes. [onMove] gets a chat ID (null: "No chat") or the name of a new chat. */
 @Composable
-fun MoveDialog(chats: List<Chat>, current: Long?, onPick: (Long?) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.windowTestTags(),
-        title = { Text(stringResource(R.string.chat_move_title)) },
-        text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                val options = listOf(Option("move_no_chat", stringResource(R.string.no_chat), null)) +
-                    chats.map { Option("move_chat_${it.id}", it.title, it.id) }
-                RadioList(options, current, onPick)
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = MaterialTheme.colorScheme.primary) } },
+fun MovePicker(chats: List<Chat>, current: Long?, onMove: (Long?, String?) -> Unit, onDismiss: () -> Unit) {
+    ChatPicker(
+        title = stringResource(R.string.chat_move_title),
+        chats = chats,
+        tagPrefix = "move",
+        onPick = { onMove(it.id, null) },
+        onDismiss = onDismiss,
+        marked = current,
+        noChat = NoChatTarget(null, marked = current == null) { onMove(null, null) },
+        onCreate = { onMove(null, it) },
     )
 }

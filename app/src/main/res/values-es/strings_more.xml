@@ -78,9 +78,7 @@
     <string name="settings_battery_not_low">Ahora, salvo con batería baja</string>
     <string name="settings_battery_charging">Solo mientras se carga</string>
     <string name="settings_wifi_only">Descargar solo con wifi</string>
-    <string name="settings_wifi_only_body">Modelos e idiomas de traducción</string>
     <string name="settings_app_lock">Bloqueo de la app</string>
-    <string name="settings_app_lock_body">Desbloquea con huella, cara o bloqueo de pantalla. Las notificaciones no muestran el texto.</string>
     <string name="settings_app_lock_unavailable">Primero configura un bloqueo de pantalla en este teléfono</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_theme_system">Sistema</string>
@@ -96,13 +94,11 @@
     <string name="settings_folder_refused">Psstext no puede conservar el acceso a esta carpeta.</string>
     <string name="settings_listener">Acceso a las notificaciones</string>
     <string name="settings_listener_on">Activado</string>
-    <string name="settings_listener_off">Desactivado. Psstext solo encuentra notas de voz nuevas cuando lo abres.</string>
+    <string name="settings_listener_off">Desactivado. Solo revisa al abrir la app.</string>
     <string name="settings_export">Exportar texto</string>
-    <string name="settings_export_body">Un archivo de texto con todas las transcripciones, por chat</string>
     <string name="settings_backup">Copia de seguridad</string>
-    <string name="settings_backup_body">Un archivo con chats, notas, texto y etiquetas. Sin audio.</string>
+    <string name="settings_backup_body">Sin audio</string>
     <string name="settings_restore">Restaurar</string>
-    <string name="settings_restore_body">Sustituir todos los datos por una copia de seguridad</string>
     <string name="settings_restore_confirm_title">¿Sustituir todos los datos?</string>
     <string name="settings_restore_confirm_body">Restaurar borra todos los chats, notas y etiquetas de este teléfono. Después añade los datos de la copia. No se puede deshacer.</string>
     <string name="settings_restore_confirm">Elegir copia de seguridad</string>
@@ -177,21 +173,17 @@
     </plurals>
     <string name="trash_confirm">Borrar para siempre</string>
     <string name="settings_delete_all">Borrar todos los chats</string>
-    <string name="settings_delete_all_body">Borra todos los chats, notas, transcripciones y etiquetas. Los modelos y los ajustes se quedan.</string>
     <string name="settings_delete_all_confirm_title">¿Borrar todos los chats?</string>
     <string name="settings_delete_all_confirm_body">Psstext borra todos los chats, notas, transcripciones y etiquetas de este teléfono. Los audios de WhatsApp se quedan. No se puede deshacer.</string>
     <string name="settings_delete_all_confirm">Borrar todo</string>
     <string name="settings_deleted_all">Se han borrado todos los chats</string>
     <string name="settings_models">Modelos</string>
-    <string name="settings_models_default">Predeterminado: %1$s</string>
     <string name="settings_section_appearance">Apariencia</string>
     <string name="settings_dynamic_color">Colores del fondo de pantalla</string>
-    <string name="settings_dynamic_color_body">Usa los colores de tu fondo de pantalla</string>
     <string name="settings_accent">Color de acento</string>
     <string name="settings_accent_brand">Verde azulado de Psstext</string>
     <string name="settings_color_style">Estilo de paleta</string>
     <string name="settings_amoled">Negro puro</string>
-    <string name="settings_amoled_body">Fondo negro en el tema oscuro, para pantallas OLED</string>
     <string name="color_style_tonal_spot">Tono puntual</string>
     <string name="color_style_vibrant">Vibrante</string>
     <string name="color_style_expressive">Expresivo</string>
@@ -201,4 +193,7 @@
     <string name="color_style_fidelity">Fidelidad</string>
     <string name="color_style_neutral">Neutro</string>
     <string name="color_style_monochrome">Monocromo</string>
+    <string name="settings_accent_custom">Color personalizado</string>
+    <string name="settings_accent_use">Usar</string>
+    <string name="settings_accent_invalid">Seis dígitos hexadecimales, por ejemplo 00796B</string>
 </resources>

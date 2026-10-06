@@ -43,6 +43,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lalogo.psstext.R
+import dev.lalogo.psstext.ui.components.segmentedItems
+import dev.lalogo.psstext.ui.components.SegmentedCard
+import dev.lalogo.psstext.ui.components.SegmentGap
+import dev.lalogo.psstext.ui.components.Segment
+import dev.lalogo.psstext.ui.components.EmptyState
 import dev.lalogo.psstext.engine.CatalogModel
 import dev.lalogo.psstext.models.DownloadState
 import dev.lalogo.psstext.ui.components.ConfirmDialog
@@ -65,11 +70,11 @@ fun ModelsScreen(onBack: () -> Unit) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(SegmentGap),
         ) {
-            item { FilterChips(state, vm::onAction) }
-            if (state.cards.isEmpty()) item { Text(stringResource(R.string.models_empty), Modifier.padding(16.dp)) }
-            items(state.cards, key = { it.model.id }) { ModelCardView(it, state.wifiOnly, vm::onAction) }
+            item { FilterChips(state, vm::onAction, Modifier.padding(bottom = 10.dp)) }
+            if (state.cards.isEmpty()) item { EmptyState(R.drawable.ic_memory, stringResource(R.string.models_empty)) }
+            segmentedItems(state.cards, key = { it.model.id }) { seg, card -> ModelCardView(seg, card, state.wifiOnly, vm::onAction) }
         }
     }
     state.confirmDelete?.let { DeleteDialog(it, vm::onAction) }
@@ -77,8 +82,8 @@ fun ModelsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun FilterChips(state: ModelsUiState, onAction: (ModelsAction) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun FilterChips(state: ModelsUiState, onAction: (ModelsAction) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LanguageChip(state.languages, state.filter.language) { onAction(ModelsAction.SetLanguage(it)) }
         ModelFlag.entries.forEach { flag ->
             FilterChip(
@@ -124,15 +129,13 @@ private fun LanguageChip(languages: List<String>, selected: String?, onSelect: (
 }
 
 @Composable
-private fun ModelCardView(card: ModelCard, wifiOnly: Boolean, onAction: (ModelsAction) -> Unit) {
-    val colors = if (card.isDefault) CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.elevatedCardColors()
-    ElevatedCard(Modifier.fillMaxWidth().testTag("model_${card.model.id}"), colors = colors) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardHeader(card)
-            ModelTags(card.model)
-            CardDetails(card)
-            CardActions(card, wifiOnly, onAction)
-        }
+private fun ModelCardView(segment: Segment, card: ModelCard, wifiOnly: Boolean, onAction: (ModelsAction) -> Unit) {
+    val color = if (card.isDefault) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
+    SegmentedCard(segment, Modifier.testTag("model_${card.model.id}"), color) {
+        CardHeader(card)
+        ModelTags(card.model)
+        CardDetails(card)
+        CardActions(card, wifiOnly, onAction)
     }
 }
 

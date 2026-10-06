@@ -9,6 +9,7 @@ import dev.lalogo.psstext.data.NoteRepository
 import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.data.SourceGrant
 import dev.lalogo.psstext.data.Sources
+import dev.lalogo.psstext.data.db.ActionCount
 import dev.lalogo.psstext.data.db.Chat
 import dev.lalogo.psstext.data.db.ChatSummary
 import dev.lalogo.psstext.data.db.QueueCount
@@ -46,7 +47,7 @@ data class HomeUiState(
     val pinned: List<ChatSummary> = emptyList(),
     val others: List<ChatSummary> = emptyList(),
     val unassigned: Int = 0,
-    val unassignedActions: Int = 0,
+    val unassignedActions: ActionCount = ActionCount(0, 0),
     val needsGrant: Boolean = false,
     val found: Found? = null,
     val pickUris: List<Uri> = emptyList(),
@@ -56,7 +57,7 @@ data class HomeUiState(
     val searching: Boolean get() = query.isNotBlank() && found?.query != query
 }
 
-private data class ChatsPart(val summaries: List<ChatSummary>, val unassigned: Int, val actions: Int, val needsGrant: Boolean, val queue: QueueCount)
+private data class ChatsPart(val summaries: List<ChatSummary>, val unassigned: Int, val actions: ActionCount, val needsGrant: Boolean, val queue: QueueCount)
 
 /** Operators the "add filter" chips offer. Operator names stay English in all UI languages (docs/PLAN.md 8.2). */
 val FILTER_SUGGESTIONS = listOf("is:fav", "is:unconfirmed", "is:translated", "is:failed", "is:edited", "since:today", "since:7d", "dur:>60", "dur:<30")

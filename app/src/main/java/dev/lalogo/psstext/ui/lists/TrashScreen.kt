@@ -1,13 +1,13 @@
 package dev.lalogo.psstext.ui.lists
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,13 +16,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.db.NoteItem
 import dev.lalogo.psstext.ui.components.ConfirmDialog
+import dev.lalogo.psstext.ui.components.EmptyState
 import dev.lalogo.psstext.ui.components.PsstextTextButton
+import dev.lalogo.psstext.ui.components.Segment
+import dev.lalogo.psstext.ui.components.SegmentGap
+import dev.lalogo.psstext.ui.components.SegmentedRow
+import dev.lalogo.psstext.ui.components.segmentedItems
 import dev.lalogo.psstext.ui.settings.SubScreen
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -41,10 +45,10 @@ fun TrashScreen(onBack: () -> Unit) {
             ) { Text(stringResource(R.string.trash_empty_action)) }
         },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            if (state.items.isEmpty()) item { Text(stringResource(R.string.trash_empty), Modifier.padding(16.dp)) }
-            items(state.items, key = { it.note.id }) { item ->
-                TrashRow(item, item.note.chatId?.let(state.chatTitles::get)) { vm.onAction(TrashAction.Restore(item.note.id)) }
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
+            if (state.items.isEmpty()) item { EmptyState(R.drawable.ic_delete, stringResource(R.string.trash_empty)) }
+            segmentedItems(state.items, key = { it.note.id }) { seg, item ->
+                TrashRow(seg, item, item.note.chatId?.let(state.chatTitles::get)) { vm.onAction(TrashAction.Restore(item.note.id)) }
             }
         }
     }
@@ -63,19 +67,21 @@ fun TrashScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun TrashRow(item: NoteItem, chatTitle: String?, onRestore: () -> Unit) {
+private fun TrashRow(segment: Segment, item: NoteItem, chatTitle: String?, onRestore: () -> Unit) {
     val id = item.note.id
     val trashed = item.note.trashedAt?.let { DateUtils.getRelativeTimeSpanString(it).toString() }.orEmpty()
-    ListItem(
-        overlineContent = { Text(listOf(chatTitle ?: stringResource(R.string.no_chat), trashed).filter { it.isNotEmpty() }.joinToString(" · ")) },
-        headlineContent = {
-            Text(item.transcript?.text?.ifBlank { null } ?: stringResource(R.string.trash_no_text), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        },
-        trailingContent = {
+    SegmentedRow(
+        segment,
+        item.transcript?.text?.ifBlank { null } ?: stringResource(R.string.trash_no_text),
+        null,
+        "trash_item_$id",
+        overline = listOf(chatTitle ?: stringResource(R.string.no_chat), trashed).filter { it.isNotEmpty() }.joinToString(" · "),
+        titleLines = 2,
+        trailing = {
             IconButton(onClick = onRestore, modifier = Modifier.testTag("restore_$id")) {
                 Icon(painterResource(R.drawable.ic_restore_from_trash), stringResource(R.string.trash_restore))
             }
         },
-        modifier = Modifier.testTag("trash_item_$id"),
+        onClick = null,
     )
 }

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.lalogo.psstext.R
+import dev.lalogo.psstext.ui.components.PlayToggle
 import dev.lalogo.psstext.data.db.VoiceNote
 import dev.lalogo.psstext.engine.TimedWord
 import dev.lalogo.psstext.search.ParsedQuery
@@ -325,12 +326,7 @@ fun PlayerBar(note: VoiceNote, player: ChatPlayer, modifier: Modifier = Modifier
                 SeekBar(note, player, position)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilledTonalIconButton(onClick = { player.toggle(note) }, enabled = !missing, modifier = Modifier.size(40.dp).testTag("play_${note.id}")) {
-                    Icon(
-                        painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow),
-                        stringResource(if (playing) R.string.chat_pause else R.string.chat_play),
-                    )
-                }
+                PlayToggle(playing, !missing, stringResource(if (playing) R.string.chat_pause else R.string.chat_play), Modifier.testTag("play_${note.id}")) { player.toggle(note) }
                 if (missing) {
                     Text(stringResource(R.string.chat_audio_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {

@@ -1,15 +1,14 @@
 package dev.lalogo.psstext.ui.lists
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -29,8 +28,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.db.TagCount
 import dev.lalogo.psstext.ui.components.ConfirmDialog
+import dev.lalogo.psstext.ui.components.EmptyState
 import dev.lalogo.psstext.ui.components.PsstextDialog
 import dev.lalogo.psstext.ui.components.PsstextTextButton
+import dev.lalogo.psstext.ui.components.Segment
+import dev.lalogo.psstext.ui.components.SegmentGap
+import dev.lalogo.psstext.ui.components.SegmentedRow
+import dev.lalogo.psstext.ui.components.segmentedItems
 import dev.lalogo.psstext.ui.settings.SubScreen
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -60,10 +64,11 @@ fun TagsScreen(onBack: () -> Unit, onSearchTag: (String) -> Unit) {
             }
         },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            if (state.tags.isEmpty()) item { Text(stringResource(R.string.tags_empty), Modifier.padding(16.dp)) }
-            items(state.tags, key = { it.id }) { tag ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(SegmentGap)) {
+            if (state.tags.isEmpty()) item { EmptyState(R.drawable.ic_label, stringResource(R.string.tags_empty)) }
+            segmentedItems(state.tags, key = { it.id }) { seg, tag ->
                 TagRow(
+                    seg,
                     tag,
                     onOpen = { onSearchTag(searchValue(tag.name)) },
                     onRename = { editing = TagEdit(tag.id, tag.name) },
@@ -96,12 +101,14 @@ fun TagsScreen(onBack: () -> Unit, onSearchTag: (String) -> Unit) {
 private fun searchValue(name: String): String = if (name.any { it.isWhitespace() }) "\"$name\"" else name
 
 @Composable
-private fun TagRow(tag: TagCount, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(tag.name) },
-        supportingContent = { Text(pluralStringResource(R.plurals.tags_notes, tag.notes, tag.notes)) },
-        leadingContent = { Icon(painterResource(R.drawable.ic_label), null) },
-        trailingContent = {
+private fun TagRow(segment: Segment, tag: TagCount, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+    SegmentedRow(
+        segment,
+        tag.name,
+        pluralStringResource(R.plurals.tags_notes, tag.notes, tag.notes),
+        "tag_${tag.id}",
+        R.drawable.ic_label,
+        trailing = {
             Row {
                 IconButton(onClick = onRename, modifier = Modifier.testTag("rename_tag_${tag.id}")) {
                     Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.tags_rename))
@@ -111,7 +118,7 @@ private fun TagRow(tag: TagCount, onOpen: () -> Unit, onRename: () -> Unit, onDe
                 }
             }
         },
-        modifier = Modifier.clickable(onClick = onOpen).testTag("tag_${tag.id}"),
+        onClick = onOpen,
     )
 }
 

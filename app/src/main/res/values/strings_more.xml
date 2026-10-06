@@ -77,9 +77,7 @@
     <string name="settings_battery_not_low">Now, except low battery</string>
     <string name="settings_battery_charging">Only while charging</string>
     <string name="settings_wifi_only">Download on Wi-Fi only</string>
-    <string name="settings_wifi_only_body">Models and translation languages</string>
     <string name="settings_app_lock">App lock</string>
-    <string name="settings_app_lock_body">Unlock with your fingerprint, face, or screen lock. Notifications do not show the text.</string>
     <string name="settings_app_lock_unavailable">Set a screen lock on this phone first</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_system">System</string>
@@ -95,13 +93,11 @@
     <string name="settings_folder_refused">Psstext cannot keep access to this folder.</string>
     <string name="settings_listener">Notification access</string>
     <string name="settings_listener_on">On</string>
-    <string name="settings_listener_off">Off. Psstext finds new voice notes only when you open it.</string>
+    <string name="settings_listener_off">Off. Checks only when you open the app.</string>
     <string name="settings_export">Export text</string>
-    <string name="settings_export_body">A text file with all transcriptions, by chat</string>
     <string name="settings_backup">Back up</string>
-    <string name="settings_backup_body">A file with chats, notes, text, and tags. No audio.</string>
+    <string name="settings_backup_body">No audio</string>
     <string name="settings_restore">Restore</string>
-    <string name="settings_restore_body">Replace all data with a backup file</string>
     <string name="settings_restore_confirm_title">Replace all data?</string>
     <string name="settings_restore_confirm_body">Restore deletes all chats, notes, and tags on this phone. Then it adds the data of the backup file. You cannot undo this.</string>
     <string name="settings_restore_confirm">Select backup file</string>
@@ -173,21 +169,17 @@
     </plurals>
     <string name="trash_confirm">Delete permanently</string>
     <string name="settings_delete_all">Delete all chats</string>
-    <string name="settings_delete_all_body">Delete all chats, notes, transcripts, and tags. Models and settings stay.</string>
     <string name="settings_delete_all_confirm_title">Delete all chats?</string>
     <string name="settings_delete_all_confirm_body">Psstext deletes all chats, notes, transcripts, and tags on this phone. The voice notes in WhatsApp stay. You cannot undo this.</string>
     <string name="settings_delete_all_confirm">Delete all</string>
     <string name="settings_deleted_all">All chats are deleted</string>
     <string name="settings_models">Models</string>
-    <string name="settings_models_default">Default: %1$s</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_dynamic_color">Wallpaper colors</string>
-    <string name="settings_dynamic_color_body">Use the colors of your wallpaper</string>
     <string name="settings_accent">Accent color</string>
     <string name="settings_accent_brand">Psstext teal</string>
     <string name="settings_color_style">Palette style</string>
     <string name="settings_amoled">Pure black</string>
-    <string name="settings_amoled_body">Black background in the dark theme, for OLED screens</string>
     <string name="color_style_tonal_spot">Tonal spot</string>
     <string name="color_style_vibrant">Vibrant</string>
     <string name="color_style_expressive">Expressive</string>
@@ -197,4 +189,7 @@
     <string name="color_style_fidelity">Fidelity</string>
     <string name="color_style_neutral">Neutral</string>
     <string name="color_style_monochrome">Monochrome</string>
+    <string name="settings_accent_custom">Custom color</string>
+    <string name="settings_accent_use">Use</string>
+    <string name="settings_accent_invalid">Six hex digits, for example 00796B</string>
 </resources>

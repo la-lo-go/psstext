@@ -6,6 +6,8 @@ import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -53,14 +55,31 @@ class MainActivity : ComponentActivity() {
     private var unlocked by mutableStateOf(false)
     private var lockOn = false
 
+    private var ready = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handle(intent)
+        holdSplash()
         setContent {
             val s by settings.settings.collectAsState(initial = null)
-            s?.let { Content(it) }
+            s?.let {
+                ready = true
+                Content(it)
+            }
         }
+    }
+
+    /** The system splash screen stays until the settings load: no empty frame between the splash and the first screen. */
+    private fun holdSplash() {
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (ready) content.viewTreeObserver.removeOnPreDrawListener(this)
+                return ready
+            }
+        })
     }
 
     @Composable

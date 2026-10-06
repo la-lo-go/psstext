@@ -27,8 +27,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
-/** One action of an [ActionSheet]. [destructive] actions use the error colors. */
-class SheetAction(val tag: String, val label: String, @param:DrawableRes val icon: Int, val destructive: Boolean = false, val onClick: () -> Unit)
+/** One action of an [ActionSheet]. Actions of one [group] share a block. [destructive] actions use the error colors and come last. */
+class SheetAction(
+    val tag: String,
+    val label: String,
+    @param:DrawableRes val icon: Int,
+    val destructive: Boolean = false,
+    val group: Int = 0,
+    val onClick: () -> Unit,
+)
 
 /**
  * The long-press menu of the app: a bottom sheet with large rounded action rows (Material 3 Expressive).
@@ -49,7 +56,8 @@ fun ActionSheet(title: String?, actions: List<SheetAction>, onDismiss: () -> Uni
         ) {
             header?.invoke()
             title?.let { Text(it, Modifier.padding(start = 8.dp, bottom = 8.dp), style = MaterialTheme.typography.titleLarge) }
-            actions.partition { !it.destructive }.toList().filter { it.isNotEmpty() }.forEachIndexed { g, group ->
+            val (safe, destructive) = actions.partition { !it.destructive }
+            (safe.groupBy { it.group }.toSortedMap().values + listOf(destructive)).filter { it.isNotEmpty() }.forEachIndexed { g, group ->
                 if (g > 0) Spacer(Modifier.height(8.dp))
                 group.forEachIndexed { i, a -> ActionRow(a, first = i == 0, last = i == group.lastIndex, onDismiss) }
             }

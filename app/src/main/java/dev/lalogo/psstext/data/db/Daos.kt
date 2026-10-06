@@ -20,6 +20,7 @@ interface ChatDao {
         """
         SELECT c.*, MAX(n.receivedAt) AS lastAt, COUNT(n.id) AS noteCount,
             SUM(CASE WHEN n.id IS NOT NULL AND $NEEDS_ACTION THEN 1 ELSE 0 END) AS actionCount,
+            SUM(CASE WHEN n.status = 'FAILED' THEN 1 ELSE 0 END) AS failedCount,
             (SELECT t.text FROM note n2 JOIN transcript t ON t.noteId = n2.id
                 WHERE n2.chatId = c.id AND n2.trashedAt IS NULL ORDER BY n2.receivedAt DESC LIMIT 1) AS lastText
         FROM chat c LEFT JOIN note n ON n.chatId = c.id AND n.trashedAt IS NULL
@@ -33,8 +34,14 @@ interface ChatDao {
     @Query("SELECT COUNT(*) FROM note n WHERE n.chatId IS NULL AND n.trashedAt IS NULL")
     fun observeUnassignedCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM note n WHERE n.chatId IS NULL AND n.trashedAt IS NULL AND $NEEDS_ACTION")
-    fun observeUnassignedActionCount(): Flow<Int>
+    @Query(
+        """
+        SELECT COALESCE(SUM(CASE WHEN $NEEDS_ACTION THEN 1 ELSE 0 END), 0) AS actions,
+            COALESCE(SUM(CASE WHEN n.status = 'FAILED' THEN 1 ELSE 0 END), 0) AS failed
+        FROM note n WHERE n.chatId IS NULL AND n.trashedAt IS NULL
+        """,
+    )
+    fun observeUnassignedActionCount(): Flow<ActionCount>
 
     @Query("SELECT * FROM chat WHERE id = :id")
     fun observe(id: Long): Flow<Chat?>

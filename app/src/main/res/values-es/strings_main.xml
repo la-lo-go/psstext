@@ -40,8 +40,6 @@
 
     <!-- Share -->
     <string name="share_title">¿Para qué chat transcribir?</string>
-    <string name="share_new_chat">Nombre del chat nuevo</string>
-    <string name="share_create">Crear</string>
     <string name="share_no_chat_hint">Dejar la nota sin chat</string>
 
     <!-- Chat -->
@@ -135,10 +133,6 @@
     <string name="home_queue">Transcribiendo %1$d · %2$d en cola</string>
     <string name="chat_setting_merge">Combinar con otro chat…</string>
     <string name="chat_setting_merge_hint">Mover todas las notas de este chat a otro chat</string>
-    <string name="chat_merge_pick_title">Combinar con</string>
-    <string name="chat_merge_confirm_title">¿Combinar con %1$s?</string>
-    <string name="chat_merge_confirm_text">Todas las notas de %1$s pasan a %2$s. Las próximas notas de voz de %1$s también irán a %2$s.</string>
-    <string name="chat_merge">Combinar</string>
     <string name="home_rename">Cambiar nombre</string>
     <string name="home_rename_title">Cambiar el nombre del chat</string>
     <string name="home_rename_label">Nombre del chat</string>
@@ -154,8 +148,6 @@
     <string name="home_chat_deleted">Notas del chat movidas a la papelera</string>
     <string name="home_move_all">Mover todas a un chat…</string>
     <string name="home_move_all_title">Mover todas las notas a</string>
-    <string name="home_new_chat">Nombre del chat nuevo</string>
-    <string name="home_create">Crear</string>
     <string name="home_delete_all">Eliminar todas</string>
     <plurals name="home_notes_deleted">
         <item quantity="one">%1$d nota movida a la papelera</item>
@@ -170,4 +162,9 @@
     <string name="chat_more">Más opciones</string>
     <string name="chat_rename">Cambiar nombre del chat</string>
     <string name="chat_rename_label">Nombre del chat</string>
+    <string name="picker_search">Buscar chats</string>
+    <string name="picker_search_or_create">Busca o nombra un chat nuevo</string>
+    <string name="picker_create">Chat nuevo «%1$s»</string>
+    <string name="picker_none">Ningún chat tiene este nombre</string>
+    <string name="picker_current">Chat actual</string>
 </resources>

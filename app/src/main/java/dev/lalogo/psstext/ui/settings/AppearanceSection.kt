@@ -12,6 +12,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import dev.lalogo.psstext.ui.components.PsstextDialog
+import dev.lalogo.psstext.ui.components.PsstextTextButton
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +57,7 @@ fun AppearanceSection(appearance: Appearance, onAction: (SettingsAction) -> Unit
         add { ModeRow(it, appearance.mode, onAction) }
         add {
             SegmentedSwitchRow(
-                it, stringResource(R.string.settings_dynamic_color), stringResource(R.string.settings_dynamic_color_body),
+                it, stringResource(R.string.settings_dynamic_color), null,
                 "settings_dynamic_color", appearance.dynamicColor, icon = R.drawable.ic_auto_awesome,
             ) { on -> onAction(SettingsAction.SetDynamicColor(on)) }
         }
@@ -54,7 +68,7 @@ fun AppearanceSection(appearance: Appearance, onAction: (SettingsAction) -> Unit
         if (appearance.mode != ThemeMode.LIGHT) {
             add {
                 SegmentedSwitchRow(
-                    it, stringResource(R.string.settings_amoled), stringResource(R.string.settings_amoled_body),
+                    it, stringResource(R.string.settings_amoled), null,
                     "settings_amoled", appearance.amoled, icon = R.drawable.ic_dark_mode,
                 ) { on -> onAction(SettingsAction.SetAmoled(on)) }
             }
@@ -79,6 +93,7 @@ private fun ModeRow(segment: Segment, mode: ThemeMode, onAction: (SettingsAction
 @Composable
 private fun AccentRow(segment: Segment, accent: Long?, onAction: (SettingsAction) -> Unit) {
     val seeds = remember { listOf<Long?>(null) + accentSeeds }
+    var picking by rememberSaveable { mutableStateOf(false) }
     SegmentedBox(segment) {
         RowLabel(stringResource(R.string.settings_accent))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -91,6 +106,49 @@ private fun AccentRow(segment: Segment, accent: Long?, onAction: (SettingsAction
                     onClick = { onAction(SettingsAction.SetAccent(seed)) },
                 )
             }
+            item(key = "custom") {
+                val custom = accent != null && accent !in accentSeeds
+                ColorSwatch(
+                    selected = custom,
+                    description = stringResource(R.string.settings_accent_custom),
+                    color = if (custom) Color(accent) else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    tag = "accent_custom",
+                    onClick = { picking = true },
+                ) { Icon(painterResource(R.drawable.ic_edit), null, tint = if (custom) Color.White else MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+    }
+    if (picking) {
+        HexColorDialog(accent ?: BRAND_ACCENT, { onAction(SettingsAction.SetAccent(it)); picking = false }) { picking = false }
+    }
+}
+
+/** Any seed as #RRGGBB. The preview shows the color while the user types; an invalid value disables Use. */
+@Composable
+private fun HexColorDialog(initial: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf("%06X".format(initial and 0xFFFFFF)) }
+    val parsed = text.removePrefix("#").takeIf { it.length == 6 }?.toLongOrNull(16)?.let { it or 0xFF000000L }
+    PsstextDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.settings_accent_custom),
+        confirmButton = {
+            PsstextTextButton(onClick = { parsed?.let(onPick) }, enabled = parsed != null, modifier = Modifier.testTag("accent_custom_use")) {
+                Text(stringResource(R.string.settings_accent_use))
+            }
+        },
+        dismissButton = { PsstextTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(56.dp).clip(CircleShape).background(parsed?.let(::Color) ?: MaterialTheme.colorScheme.surfaceContainerHighest))
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(6) },
+                modifier = Modifier.weight(1f).testTag("accent_custom_field"),
+                prefix = { Text("#") },
+                singleLine = true,
+                isError = parsed == null,
+                supportingText = if (parsed == null) ({ Text(stringResource(R.string.settings_accent_invalid)) }) else null,
+            )
         }
     }
 }

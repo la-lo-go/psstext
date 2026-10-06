@@ -152,6 +152,10 @@ data class ChatSummary(
     val lastText: String?,
     val noteCount: Int,
     val actionCount: Int,
+    val failedCount: Int,
 )
+
+/** Notes that need an action, and how many of them failed. The badge is red only for failures. */
+data class ActionCount(val actions: Int, val failed: Int)
 
 data class ChatCount(val title: String?, val notes: Int, val durationMs: Long)

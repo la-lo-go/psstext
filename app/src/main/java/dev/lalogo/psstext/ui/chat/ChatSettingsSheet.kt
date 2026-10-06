@@ -38,7 +38,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.db.Chat
-import dev.lalogo.psstext.ui.components.ChatAvatar
+import dev.lalogo.psstext.ui.components.ChatPicker
+import dev.lalogo.psstext.ui.components.MergeConfirmDialog
 import dev.lalogo.psstext.ui.components.SmallLoadingIndicator
 import dev.lalogo.psstext.ui.components.languageName
 import dev.lalogo.psstext.ui.components.windowTestTags
@@ -97,45 +98,11 @@ fun ChatSettingsSheet(chat: Chat, state: ChatUiState, vm: ChatViewModel, onMerge
         RenameDialog(chat.title, onSave = { vm.rename(it); renaming = false }) { renaming = false }
     }
     if (merging) {
-        MergePickDialog(others, onPick = { target = it; merging = false }) { merging = false }
+        ChatPicker(stringResource(R.string.home_merge_title), others, "merge", onPick = { target = it; merging = false }, onDismiss = { merging = false })
     }
     target?.let { to ->
         MergeConfirmDialog(chat.title, to.title, onConfirm = { target = null; vm.mergeInto(to.id, onMerged) }) { target = null }
     }
-}
-
-@Composable
-private fun MergePickDialog(chats: List<Chat>, onPick: (Chat) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.windowTestTags(),
-        title = { Text(stringResource(R.string.chat_merge_pick_title)) },
-        text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                chats.forEach { c ->
-                    ListItem(
-                        headlineContent = { Text(c.title) },
-                        leadingContent = { ChatAvatar(c.title, c.avatarPath, isGroup = c.isGroup, size = 32.dp) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable { onPick(c) }.testTag("merge_chat_${c.id}"),
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}
-
-@Composable
-private fun MergeConfirmDialog(from: String, to: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.windowTestTags(),
-        title = { Text(stringResource(R.string.chat_merge_confirm_title, to)) },
-        text = { Text(stringResource(R.string.chat_merge_confirm_text, from, to)) },
-        confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.testTag("confirm_merge")) { Text(stringResource(R.string.chat_merge)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
 }
 
 @Composable
