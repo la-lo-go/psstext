@@ -17,6 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,7 +44,12 @@ import dev.lalogo.psstext.ui.components.windowTestTags
 fun ChatSettingsSheet(chat: Chat, state: ChatUiState, vm: ChatViewModel, onDismiss: () -> Unit) {
     val auto = stringResource(R.string.chat_language_auto)
     val defaultModel = stringResource(R.string.chat_model_default)
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.windowTestTags().testTag("chat_settings_sheet")) {
+    // Fully expanded: in a half sheet the last rows sit under the navigation bar on small screens.
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        modifier = Modifier.windowTestTags().testTag("chat_settings_sheet"),
+    ) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             Text(chat.title, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
             SwitchRow("setting_auto", R.string.chat_setting_auto, R.string.chat_setting_auto_hint, chat.autoOn) { on -> vm.updateChat { it.copy(autoOn = on) } }
