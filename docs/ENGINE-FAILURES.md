@@ -43,6 +43,8 @@ Plan: `docs/PLAN.md` sections 6.4, 6.5, 6.6. The failure kind goes to `VoiceNote
 | T2 | Source language equals target. | Do not translate. |
 | T3 | Detected language not supported by ML Kit. | Do not translate. |
 | T4 | Unknown source language. | Do not translate. |
+| T5 | The ML Kit native code stops the process (seen on the API 31 emulator: an ARM translation check fails). The job starts again at the next app start, so the crash repeats in a loop. | Save the transcript and set `DONE` before translation. A crash marker covers the translation phase. At the next start, a marker of this phase turns translation off on this device. The note keeps its transcript. |
+| T6 | ML Kit waits for the network with no end when the device is offline. | Time limit of 20 s to load the models and 30 s to translate. Then save no translation. |
 
 ## Summary
 

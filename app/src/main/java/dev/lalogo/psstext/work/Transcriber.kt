@@ -3,6 +3,7 @@ package dev.lalogo.psstext.work
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import dev.lalogo.psstext.audio.AudioDecoder
 import dev.lalogo.psstext.audio.DecodeException
 import dev.lalogo.psstext.audio.VadChunker
@@ -45,6 +46,10 @@ class Transcriber(
 ) {
     private class Failed(val kind: String, val missing: Boolean = false) : Exception(kind)
 
+    private companion object {
+        const val TAG = "Transcriber"
+    }
+
     suspend fun run(noteId: Long, modelId: String?, language: String?) {
         val note = db.notes().get(noteId)?.takeIf { it.trashedAt == null } ?: return
         val chat = note.chatId?.let { db.chats().get(it) }
@@ -60,13 +65,15 @@ class Transcriber(
             val pcm = decode(note)
             val started = SystemClock.elapsedRealtime()
             val result = recognize(noteId, model, pcm, res.language)
-            save(note, chat, model, result, SystemClock.elapsedRealtime() - started, pcm.size)
+            val t = save(note, model, result, SystemClock.elapsedRealtime() - started)
             db.notes().update(
                 note.copy(
                     status = NoteStatus.DONE, detail = null, usedFallbackModel = res.fallback, fileMissing = false,
                     durationMs = note.durationMs.takeIf { it > 0 } ?: (pcm.size * 1000L / SAMPLE_RATE),
                 ),
             )
+            // The transcript is safe in the database before the ML Kit native code runs (docs/ENGINE-FAILURES.md T5).
+            guard.around(noteId, CrashPhase.TRANSLATE) { enrich(t, chat, pcm.size) }
             notifier.transcribed(noteId)
         } catch (f: Failed) {
             db.notes().setStatus(noteId, NoteStatus.FAILED, f.kind)
@@ -82,13 +89,14 @@ class Transcriber(
     private fun decode(note: VoiceNote): FloatArray = try {
         AudioDecoder.decode(context, Uri.parse(note.uri))
     } catch (e: DecodeException) {
+        Log.w(TAG, "decode failed: ${e.kind}", e.cause)
         throw Failed(e.kind, missing = e.kind == "missing")
     } catch (e: OutOfMemoryError) {
         throw Failed("memory")
     }
 
     private suspend fun recognize(noteId: Long, model: CatalogModel, pcm: FloatArray, language: String?): EngineResult = try {
-        guard.around(noteId, model.id) {
+        guard.around(noteId, CrashPhase.ENGINE) {
             host.use(model) { engine ->
                 val parts = VadChunker(context).split(pcm, model.maxChunkSec).map { chunk ->
                     val offset = chunk.start.toFloat() / SAMPLE_RATE
@@ -104,24 +112,36 @@ class Transcriber(
     } catch (e: Failed) {
         throw e
     } catch (e: Exception) {
+        Log.w(TAG, "engine failed", e)
         throw Failed("engine")
     }
 
-    private suspend fun save(note: VoiceNote, chat: Chat?, model: CatalogModel, r: EngineResult, ms: Long, samples: Int) {
-        val language = r.language ?: translator.identify(r.text)
-        val s = settings.current()
-        val target = s.translateTarget ?: phoneLanguage()
-        val translation = if (chat?.translateOn == true) translator.translate(r.text, language, target) else null
-        val summary = if (samples.toLong() * 1000 / SAMPLE_RATE > Summarizer.MIN_MS) summarizer.summarize(r.text, language) else null
+    private suspend fun save(note: VoiceNote, model: CatalogModel, r: EngineResult, ms: Long): Transcript {
         val previous = db.transcripts().get(note.id)
         val t = Transcript(
-            noteId = note.id, text = r.text, normText = Normalizer.normalize(r.text), language = language, modelId = model.id,
+            noteId = note.id, text = r.text, normText = Normalizer.normalize(r.text), language = r.language, modelId = model.id,
             wordsJson = r.words.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) },
-            translation = translation, normTranslation = translation?.let(Normalizer::normalize), translationLanguage = translation?.let { target },
-            summary = summary, normSummary = summary?.let(Normalizer::normalize), processingMs = ms, createdAt = System.currentTimeMillis(),
-            previousText = previous?.text,
+            processingMs = ms, createdAt = System.currentTimeMillis(), previousText = previous?.text,
         )
         db.transcripts().upsert(t)
-        vocabulary.add(listOfNotNull(t.normText, t.normTranslation, t.normSummary).joinToString(" "))
+        vocabulary.add(t.normText)
+        return t
+    }
+
+    /** Language identification, translation and summary. Each one is optional: a failure leaves the transcript as it is. */
+    private suspend fun enrich(t: Transcript, chat: Chat?, samples: Int) {
+        val language = t.language ?: translator.identify(t.text)
+        val target = settings.current().translateTarget ?: phoneLanguage()
+        val translate = chat?.translateOn == true && !guard.translationDisabled
+        val translation = if (translate) translator.translate(t.text, language, target) else null
+        val summary = if (samples.toLong() * 1000 / SAMPLE_RATE > Summarizer.MIN_MS) summarizer.summarize(t.text, language) else null
+        if (language == t.language && translation == null && summary == null) return
+        val updated = t.copy(
+            language = language,
+            translation = translation, normTranslation = translation?.let(Normalizer::normalize), translationLanguage = translation?.let { target },
+            summary = summary, normSummary = summary?.let(Normalizer::normalize),
+        )
+        db.transcripts().upsert(updated)
+        vocabulary.add(listOfNotNull(updated.normTranslation, updated.normSummary).joinToString(" "))
     }
 }

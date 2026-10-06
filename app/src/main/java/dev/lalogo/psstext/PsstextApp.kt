@@ -1,6 +1,7 @@
 package dev.lalogo.psstext
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -13,6 +14,7 @@ import dev.lalogo.psstext.ingest.ScanScheduler
 import dev.lalogo.psstext.models.ModelManager
 import dev.lalogo.psstext.notify.Notifier
 import dev.lalogo.psstext.work.CrashGuard
+import dev.lalogo.psstext.work.CrashPhase
 import dev.lalogo.psstext.work.TranscribeScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -33,7 +35,12 @@ class PsstextApp : Application() {
         scope.launch { get<SettingsRepository>().settings.collect { TranscribeScheduler.batteryMode = it.batteryMode } }
         scope.launch {
             // docs/ENGINE-FAILURES.md E2 and E13: mark the note that crashed the engine, then resume the other pending notes.
-            get<CrashGuard>().consume()?.let { db.notes().setStatus(it, NoteStatus.FAILED, "engine_crash") }
+            val guard = get<CrashGuard>()
+            guard.consume()?.let { crash ->
+                Log.w("Psstext", "native crash in the last process: $crash")
+                // An engine crash fails the note. A translation crash keeps the saved transcript and turns translation off (T5).
+                if (crash.phase == CrashPhase.ENGINE) db.notes().setStatus(crash.noteId, NoteStatus.FAILED, "engine_crash") else guard.translationDisabled = true
+            }
             db.notes().pendingIds().forEach { TranscribeScheduler.enqueue(this@PsstextApp, it, expedited = false) }
             if (get<SettingsRepository>().current().onboardingDone) get<ModelManager>().ensureBundledMeasured(get<EngineHost>())
         }
