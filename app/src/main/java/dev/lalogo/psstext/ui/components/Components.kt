@@ -32,6 +32,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,7 +82,6 @@ import java.util.Locale
 @Composable
 fun PsstextSearchBar(query: String, onQueryChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
     val field = rememberTextFieldState(query)
-    val bar = rememberSearchBarState()
     val focus = LocalFocusManager.current
     val change by rememberUpdatedState(onQueryChange)
     var emitted by remember { mutableStateOf(query) }
@@ -96,20 +100,23 @@ fun PsstextSearchBar(query: String, onQueryChange: (String) -> Unit, placeholder
     val clear: (@Composable () -> Unit)? = if (query.isEmpty()) null else {
         { IconButton(onClick = { field.clearText() }, Modifier.testTag("search_clear")) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.search_clear)) } }
     }
-    SearchBar(
-        state = bar,
-        inputField = {
-            SearchBarDefaults.InputField(
-                textFieldState = field,
-                searchBarState = bar,
-                onSearch = { focus.clearFocus() },
-                modifier = Modifier.testTag("search_field"),
-                placeholder = { Text(placeholder) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
-                trailingIcon = clear,
-            )
-        },
-        modifier = modifier,
+    // A plain text field. The M3 SearchBar expands to a full-screen state with no content here, and the keyboard did not open.
+    TextField(
+        state = field,
+        modifier = modifier.fillMaxWidth().testTag("search_field"),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+        trailingIcon = clear,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        onKeyboardAction = { focus.clearFocus() },
+        shape = CircleShape,
+        colors = TextFieldDefaults.colors(
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+            errorIndicatorColor = Color.Transparent,
+        ),
     )
 }
 

@@ -542,22 +542,30 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
             shape = MaterialTheme.shapes.medium,
             color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-            Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val canSummarize = t != null && t.language in state.summaryLanguages && note.id !in state.summarizing
-                NoteHeader(item, state.chat?.isGroup == true, host, canSummarize)
+                NoteHeader(item, state.chat?.isGroup == true)
                 if (note.attribution == Attribution.UNCONFIRMED) ConfirmBanner(note.id, state.chat?.title ?: stringResource(R.string.no_chat), host)
                 StatusAction(note, state, host)
-                Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    NoteText(item, words, host.player, host.find)
-                    if (note.id in state.summarizing) Summarizing(note.id)
-                    t?.summary?.let { Summary(note.id, it, host.find) }
-                    if (note.usedFallbackModel && t != null) {
-                        Text(stringResource(R.string.chat_used_model, state.modelNames[t.modelId] ?: t.modelId), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (item.tags.isNotEmpty()) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            item.tags.forEach { tag -> SuggestionChip(onClick = { host.dialog(DialogKind.TAGS, note.id) }, label = { Text(tag.name) }) }
+                // The text box reserves the room of the menu button: both sit on the same row.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        NoteText(item, words, host.player, host.find)
+                        if (note.id in state.summarizing) Summarizing(note.id)
+                        t?.summary?.let { Summary(note.id, it, host.find) }
+                        if (note.usedFallbackModel && t != null) {
+                            Text(stringResource(R.string.chat_used_model, state.modelNames[t.modelId] ?: t.modelId), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        if (item.tags.isNotEmpty()) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item.tags.forEach { tag -> SuggestionChip(onClick = { host.dialog(DialogKind.TAGS, note.id) }, label = { Text(tag.name) }) }
+                            }
+                        }
+                    }
+                    if (host.selecting) {
+                        Checkbox(checked = note.id in host.selected, onCheckedChange = null, modifier = Modifier.testTag("select_note_${note.id}"))
+                    } else {
+                        NoteMenu(item, host, canSummarize)
                     }
                 }
                 PlayerBar(note, host.player) { TimeChip(note) }
@@ -566,22 +574,18 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
     }
 }
 
+/** Sender, status and favorite. It draws nothing for a done note of a private chat: no empty row. */
 @Composable
-private fun NoteHeader(item: NoteItem, isGroup: Boolean, host: NoteHost, canSummarize: Boolean) {
+private fun NoteHeader(item: NoteItem, isGroup: Boolean) {
     val note = item.note
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f)) {
-            if (isGroup && note.sender != null) Text(note.sender, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // The text shows that a note is done, so only the other states need a chip.
-                if (note.status != NoteStatus.DONE) NoteStatusChip(note.status, Modifier.testTag("note_status_${note.id}"))
-                if (note.favorite) Icon(painterResource(R.drawable.ic_star_filled), stringResource(R.string.chat_favorite), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
-            }
-        }
-        if (host.selecting) {
-            Checkbox(checked = note.id in host.selected, onCheckedChange = null, modifier = Modifier.padding(14.dp).testTag("select_note_${note.id}"))
-        } else {
-            NoteMenu(item, host, canSummarize)
+    val sender = note.sender?.takeIf { isGroup }
+    if (sender == null && note.status == NoteStatus.DONE && !note.favorite) return
+    Column {
+        sender?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The text shows that a note is done, so only the other states need a chip.
+            if (note.status != NoteStatus.DONE) NoteStatusChip(note.status, Modifier.testTag("note_status_${note.id}"))
+            if (note.favorite) Icon(painterResource(R.drawable.ic_star_filled), stringResource(R.string.chat_favorite), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
         }
     }
 }
@@ -590,7 +594,10 @@ private fun NoteHeader(item: NoteItem, isGroup: Boolean, host: NoteHost, canSumm
 private fun NoteMenu(item: NoteItem, host: NoteHost, canSummarize: Boolean) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
-    IconButton(onClick = { open = true }, modifier = Modifier.testTag("note_menu_${item.note.id}")) { Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.chat_note_actions)) }
+    // Same circle as the expand arrow of the text.
+    FilledTonalIconButton(onClick = { open = true }, modifier = Modifier.size(32.dp).testTag("note_menu_${item.note.id}")) {
+        Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.chat_note_actions), Modifier.size(20.dp))
+    }
     if (open) ActionSheet(null, noteActions(context, item, host, canSummarize), onDismiss = { open = false })
 }
 
@@ -622,7 +629,7 @@ private fun noteActions(context: Context, item: NoteItem, host: NoteHost, canSum
 @Composable
 private fun TimeChip(note: VoiceNote) {
     val time = DateUtils.formatDateTime(LocalContext.current, note.receivedAt, DateUtils.FORMAT_SHOW_TIME)
-    Surface(Modifier.padding(end = 8.dp).testTag("note_time_${note.id}"), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+    Surface(Modifier.padding(end = 8.dp).testTag("note_time_${note.id}"), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Text(time, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

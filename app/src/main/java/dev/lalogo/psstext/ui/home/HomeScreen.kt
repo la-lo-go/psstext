@@ -120,7 +120,6 @@ private val menuGroups = listOf(
         MenuEntry("menu_trash", R.string.home_menu_trash, R.drawable.ic_delete, AppDestination.Trash),
     ),
     listOf(
-        MenuEntry("menu_models", R.string.home_menu_models, R.drawable.ic_memory, AppDestination.Models),
         MenuEntry("menu_stats", R.string.home_menu_stats, R.drawable.ic_bar_chart, AppDestination.Stats),
         MenuEntry("menu_settings", R.string.home_menu_settings, R.drawable.ic_settings, AppDestination.Settings),
     ),

@@ -54,7 +54,7 @@ import dev.lalogo.psstext.ui.onboarding.Access
 import org.koin.compose.viewmodel.koinViewModel
 import java.time.LocalDate
 
-private enum class SettingsDialog { MODEL, LANGUAGE, TARGET, BATTERY, THEME, RESTORE, DELETE_ALL }
+private enum class SettingsDialog { LANGUAGE, TARGET, BATTERY, THEME, RESTORE, DELETE_ALL }
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
@@ -76,7 +76,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
     SubScreen(title = stringResource(R.string.settings_title), onBack = onBack, snackbar = snackbar) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            TranscriptionSection(state) { dialog = it }
+            TranscriptionSection(state, onNavigate) { dialog = it }
             GeneralSection(state, onAction) { dialog = it }
             WhatsAppSection(state, onAction)
             DataSection(state, onAction) { dialog = it }
@@ -120,11 +120,12 @@ private fun SwitchRow(title: String, value: String?, tag: String, checked: Boole
 }
 
 @Composable
-private fun TranscriptionSection(state: SettingsUiState, open: (SettingsDialog) -> Unit) {
+private fun TranscriptionSection(state: SettingsUiState, onNavigate: (AppDestination) -> Unit, open: (SettingsDialog) -> Unit) {
     val s = state.settings
     Header(stringResource(R.string.settings_section_transcription))
     val model = state.models.firstOrNull { it.id == s.defaultModelId }?.name ?: s.defaultModelId
-    SettingRow(stringResource(R.string.settings_default_model), model, "settings_default_model") { open(SettingsDialog.MODEL) }
+    // The Models screen holds all model choices: download, default and delete. The label shows the current default.
+    SettingRow(stringResource(R.string.settings_models), stringResource(R.string.settings_models_default, model), "settings_models") { onNavigate(AppDestination.Models) }
     SettingRow(stringResource(R.string.settings_language), languageLabel(s.globalLanguage), "settings_language") { open(SettingsDialog.LANGUAGE) }
     SettingRow(stringResource(R.string.settings_translate_target), targetLabel(s.translateTarget), "settings_translate_target") { open(SettingsDialog.TARGET) }
     SettingRow(stringResource(R.string.settings_battery), stringResource(s.batteryMode.label()), "settings_battery") { open(SettingsDialog.BATTERY) }
@@ -231,9 +232,6 @@ private fun DangerRow(title: String, value: String, tag: String, enabled: Boolea
 private fun SettingsDialogs(dialog: SettingsDialog, state: SettingsUiState, onAction: (SettingsAction) -> Unit, close: () -> Unit) {
     val s = state.settings
     when (dialog) {
-        SettingsDialog.MODEL -> ChoiceDialog(
-            stringResource(R.string.settings_default_model), state.models.map { it.id to it.name }, s.defaultModelId, "model_option_", close,
-        ) { onAction(SettingsAction.SetDefaultModel(it)) }
         SettingsDialog.LANGUAGE -> ChoiceDialog(
             stringResource(R.string.settings_language), listOf(null to languageLabel(null)) + state.languages.map { it to languageName(it) },
             s.globalLanguage, "language_option_", close,

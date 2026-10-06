@@ -21,6 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -253,24 +255,27 @@ fun PlayerBar(note: VoiceNote, player: ChatPlayer, modifier: Modifier = Modifier
     val missing = note.fileMissing
     val playing = player.isPlaying(note.id)
     val position by rememberPosition(player, note.id)
-    Column(modifier) {
-        AnimatedVisibility(!missing && player.isActive(note.id), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            SeekBar(note, player, position)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalIconButton(onClick = { player.toggle(note) }, enabled = !missing, modifier = Modifier.size(40.dp).testTag("play_${note.id}")) {
-                Icon(
-                    painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow),
-                    stringResource(if (playing) R.string.chat_pause else R.string.chat_play),
-                )
+    // One rounded pill with room around it: the controls do not touch the text, the card edge or each other.
+    Surface(modifier, shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            AnimatedVisibility(!missing && player.isActive(note.id), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                SeekBar(note, player, position)
             }
-            if (missing) {
-                Text(stringResource(R.string.chat_audio_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                Text("${duration(position)} / ${duration(note.durationMs)}", style = MaterialTheme.typography.labelMedium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilledTonalIconButton(onClick = { player.toggle(note) }, enabled = !missing, modifier = Modifier.size(40.dp).testTag("play_${note.id}")) {
+                    Icon(
+                        painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow),
+                        stringResource(if (playing) R.string.chat_pause else R.string.chat_play),
+                    )
+                }
+                if (missing) {
+                    Text(stringResource(R.string.chat_audio_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text("${duration(position)} / ${duration(note.durationMs)}", style = MaterialTheme.typography.labelMedium)
+                }
+                Spacer(Modifier.weight(1f))
+                trailing()
             }
-            Spacer(Modifier.weight(1f))
-            trailing()
         }
     }
 }
@@ -288,6 +293,6 @@ private fun SeekBar(note: VoiceNote, player: ChatPlayer, position: Long) {
         },
         onValueChangeFinished = { drag = null },
         valueRange = 0f..end,
-        modifier = Modifier.fillMaxWidth().height(24.dp).padding(end = 12.dp).testTag("seek_${note.id}"),
+        modifier = Modifier.fillMaxWidth().height(24.dp).padding(horizontal = 8.dp).testTag("seek_${note.id}"),
     )
 }

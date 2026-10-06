@@ -12,7 +12,8 @@ private const val APP_FILES = "/sdcard/Android/data/$APP/files"
 /** Installs Canary through the Models screen when it is missing. Shared by E2E-WER and E2E-RESOLVE. */
 fun E2E.ensureCanary(): Boolean {
     if (query("SELECT modelId FROM installed_model WHERE modelId = '$CANARY'").isNotEmpty()) return true
-    openMenu("menu_models")
+    openMenu("menu_settings")
+    tap("settings_models")
     tap("download_$CANARY", 30_000)
     screenshot("canary_download")
     return waitDb(1_200_000, "SELECT modelId, measuredRtf FROM installed_model WHERE modelId = '$CANARY'") { r -> r.isNotEmpty() && r[0]["measuredRtf"] != null }.isNotEmpty()

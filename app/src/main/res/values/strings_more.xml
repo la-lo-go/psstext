@@ -68,7 +68,6 @@
     <string name="settings_section_whatsapp">WhatsApp</string>
     <string name="settings_section_data">Your data</string>
     <string name="settings_section_about">About</string>
-    <string name="settings_default_model">Default model</string>
     <string name="settings_language">Language of voice notes</string>
     <string name="settings_language_auto">Automatic</string>
     <string name="settings_translate_target">Translate to</string>
@@ -179,4 +178,6 @@
     <string name="settings_delete_all_confirm_body">Psstext deletes all chats, notes, transcripts, and tags on this phone. The voice notes in WhatsApp stay. You cannot undo this.</string>
     <string name="settings_delete_all_confirm">Delete all</string>
     <string name="settings_deleted_all">All chats are deleted</string>
+    <string name="settings_models">Models</string>
+    <string name="settings_models_default">Default: %1$s</string>
 </resources>

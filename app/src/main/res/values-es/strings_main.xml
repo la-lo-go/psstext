@@ -2,7 +2,6 @@
 <resources>
     <!-- Home -->
     <string name="home_menu">Más opciones</string>
-    <string name="home_menu_models">Modelos</string>
     <string name="home_menu_tags">Etiquetas</string>
     <string name="home_menu_archive">Archivo</string>
     <string name="home_menu_trash">Papelera</string>

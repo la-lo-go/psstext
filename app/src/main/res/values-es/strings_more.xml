@@ -69,7 +69,6 @@
     <string name="settings_section_whatsapp">WhatsApp</string>
     <string name="settings_section_data">Tus datos</string>
     <string name="settings_section_about">Información</string>
-    <string name="settings_default_model">Modelo predeterminado</string>
     <string name="settings_language">Idioma de las notas de voz</string>
     <string name="settings_language_auto">Automático</string>
     <string name="settings_translate_target">Traducir a</string>
@@ -183,4 +182,6 @@
     <string name="settings_delete_all_confirm_body">Psstext borra todos los chats, notas, transcripciones y etiquetas de este teléfono. Los audios de WhatsApp se quedan. No se puede deshacer.</string>
     <string name="settings_delete_all_confirm">Borrar todo</string>
     <string name="settings_deleted_all">Se han borrado todos los chats</string>
+    <string name="settings_models">Modelos</string>
+    <string name="settings_models_default">Predeterminado: %1$s</string>
 </resources>
