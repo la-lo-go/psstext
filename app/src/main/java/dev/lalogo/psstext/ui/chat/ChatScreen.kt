@@ -620,7 +620,9 @@ private fun NoteStatusBlock(item: NoteItem, state: ChatUiState, host: NoteHost) 
 @Composable
 private fun NoteCorner(item: NoteItem, host: NoteHost, canSummarize: Boolean) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-        Box(Modifier.offset(y = (-4).dp)) {
+        // Centered on the first text line. The end padding puts its right edge on the right edge of the time chip of the
+        // player, which has the same padding inside its pill.
+        Box(Modifier.offset(y = (-6).dp).padding(end = 8.dp)) {
             if (host.selecting) {
                 Checkbox(checked = item.note.id in host.selected, onCheckedChange = null, modifier = Modifier.size(32.dp).testTag("select_note_${item.note.id}"))
             } else {
@@ -650,9 +652,18 @@ private fun NoteHeader(item: NoteItem, isGroup: Boolean) {
 private fun NoteMenu(item: NoteItem, host: NoteHost, canSummarize: Boolean) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
-    // Same circle as the expand arrow of the text.
-    FilledTonalIconButton(onClick = { open = true }, modifier = Modifier.size(32.dp).testTag("note_menu_${item.note.id}")) {
-        Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.chat_note_actions), Modifier.size(20.dp))
+    // A quiet upright pill in the color of the player: it must not pull the eye away from the text. It stays short so
+    // the second line of the text, which uses the full width, passes under it.
+    Surface(
+        onClick = { open = true },
+        modifier = Modifier.size(28.dp, 36.dp).testTag("note_menu_${item.note.id}"),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.chat_note_actions), Modifier.size(20.dp))
+        }
     }
     if (open) ActionSheet(null, noteActions(context, item, host, canSummarize), onDismiss = { open = false })
 }
