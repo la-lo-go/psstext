@@ -73,7 +73,6 @@ import dev.lalogo.psstext.ui.components.highlightStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import kotlinx.serialization.json.Json
 import kotlin.math.abs
 
 /**
@@ -241,12 +240,6 @@ fun rememberChatPlayer(key: Any?, onFail: (Long) -> Unit): ChatPlayer {
 /** Position of one note. It changes only for the note that plays, so the other bubbles do not recompose at each tick. */
 @Composable
 fun rememberPosition(player: ChatPlayer, noteId: Long): State<Long> = remember(player, noteId) { derivedStateOf { player.positionOf(noteId) } }
-
-private val wordsJson = Json { ignoreUnknownKeys = true }
-
-/** Null when the model gave no word times or the JSON is damaged. Then the transcript is plain text. */
-fun decodeWords(json: String?): List<TimedWord>? =
-    json?.let { runCatching { wordsJson.decodeFromString<List<TimedWord>>(it) }.getOrNull() }?.takeIf { it.isNotEmpty() }
 
 /** The current word is the last word that starts at or before the position. Word times are seconds, the position is milliseconds. */
 fun currentWord(words: List<TimedWord>, positionMs: Long): Int =

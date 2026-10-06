@@ -113,6 +113,7 @@ import dev.lalogo.psstext.data.db.NoteItem
 import dev.lalogo.psstext.data.db.NoteStatus
 import dev.lalogo.psstext.data.db.VoiceNote
 import dev.lalogo.psstext.engine.TimedWord
+import dev.lalogo.psstext.engine.decodeWords
 import dev.lalogo.psstext.search.ParsedQuery
 import dev.lalogo.psstext.search.SearchEngine
 import dev.lalogo.psstext.search.TextTerm
@@ -139,7 +140,7 @@ import kotlin.math.roundToInt
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-private enum class DialogKind { TAGS, EDIT, RETRANSCRIBE, MOVE }
+private enum class DialogKind { TAGS, EDIT, RETRANSCRIBE, MOVE, EXPORT }
 
 private data class NoteDialog(val kind: DialogKind, val noteId: Long)
 
@@ -177,7 +178,7 @@ private enum class SelectAction { CLOSE, ALL, FAVORITE, TAG, MOVE, DELETE, COPY 
 
 private enum class BulkDialog { TAGS, MOVE }
 
-private enum class ChatAction { SELECT_ALL, SEARCH, RENAME, SETTINGS }
+private enum class ChatAction { SELECT_ALL, SEARCH, RENAME, SETTINGS, EXPORT }
 
 /** One row of the chat list: a day separator or a note. Notes are oldest first. */
 private sealed interface Entry {
@@ -220,6 +221,12 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
     var bulk by remember { mutableStateOf<BulkDialog?>(null) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
+    var exporting by rememberSaveable { mutableStateOf(false) }
+    val exported = stringResource(R.string.chat_export_done)
+    val exportFailed = stringResource(R.string.chat_export_failed)
+    val exportResult: (Boolean?) -> Unit = { ok ->
+        ok?.let { scope.launch { snackbar.showSnackbar(if (it) exported else exportFailed) } }
+    }
     var selection by rememberSaveable(chatId) { mutableStateOf(emptySet<Long>()) }
     // Notes that leave the list (moved or deleted elsewhere) leave the selection. The order is the list order.
     val chosen = remember(selection, state.notes) { state.notes.mapNotNullTo(LinkedHashSet()) { it.note.id.takeIf(selection::contains) } }
@@ -273,6 +280,7 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
             ChatAction.SEARCH -> vm.openSearch()
             ChatAction.RENAME -> renaming = true
             ChatAction.SETTINGS -> settingsOpen = true
+            ChatAction.EXPORT -> exporting = true
         }
     }
     // The handler registered last runs first: back closes the selection before the search.
@@ -315,7 +323,8 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
     state.chat?.takeIf { renaming }?.let { chat ->
         RenameDialog(chat.title, onSave = { vm.rename(it); renaming = false }) { renaming = false }
     }
-    dialog?.let { d -> state.notes.firstOrNull { it.note.id == d.noteId }?.let { NoteDialogs(d.kind, it, state, vm) { dialog = null } } }
+    dialog?.let { d -> state.notes.firstOrNull { it.note.id == d.noteId }?.let { NoteDialogs(d.kind, it, state, vm, exportResult) { dialog = null } } }
+    if (exporting) ChatExport(state.chat?.title ?: stringResource(R.string.no_chat), state.notes, null) { exporting = false; exportResult(it) }
     bulk?.let { kind ->
         val close = {
             bulk = null
@@ -391,6 +400,9 @@ private fun ChatBar(state: ChatUiState, chatId: Long?, showBack: Boolean, onBack
         listOfNotNull(
             state.chat?.let { SheetAction("chat_rename", stringResource(R.string.chat_rename), R.drawable.ic_edit) { onAction(ChatAction.RENAME) } },
             state.chat?.let { SheetAction("chat_settings", stringResource(R.string.chat_settings), R.drawable.ic_tune) { onAction(ChatAction.SETTINGS) } },
+        ),
+        listOfNotNull(
+            SheetAction("chat_export", stringResource(R.string.chat_export), R.drawable.ic_upload_file) { onAction(ChatAction.EXPORT) }.takeIf { state.notes.isNotEmpty() },
         ),
     ).filter { it.isNotEmpty() }
     TopAppBar(
@@ -471,13 +483,14 @@ private fun ChatTitle(state: ChatUiState, chatId: Long?) {
 }
 
 @Composable
-private fun NoteDialogs(kind: DialogKind, item: NoteItem, state: ChatUiState, vm: ChatViewModel, onDismiss: () -> Unit) {
+private fun NoteDialogs(kind: DialogKind, item: NoteItem, state: ChatUiState, vm: ChatViewModel, onExport: (Boolean?) -> Unit, onDismiss: () -> Unit) {
     val id = item.note.id
     when (kind) {
         DialogKind.TAGS -> TagsDialog(item.tags.map { it.id }.toSet(), state.tags, { vm.addTag(id, it) }, { vm.removeTag(id, it) }, onDismiss)
         DialogKind.EDIT -> EditDialog(item.transcript?.text.orEmpty(), { vm.edit(id, it); onDismiss() }, onDismiss)
         DialogKind.RETRANSCRIBE -> RetranscribeDialog(state.models, state.languages, { model, lang -> vm.retranscribe(id, model, lang); onDismiss() }, onDismiss)
         DialogKind.MOVE -> MovePicker(state.chats, item.note.chatId, { to, name -> vm.moveAll(setOf(id), to, name); onDismiss() }, onDismiss)
+        DialogKind.EXPORT -> ChatExport(state.chat?.title ?: stringResource(R.string.no_chat), state.notes, id) { onDismiss(); onExport(it) }
     }
 }
 
@@ -649,6 +662,7 @@ private fun noteActions(context: Context, item: NoteItem, host: NoteHost, canSum
     return listOfNotNull(
         text?.let { action("action_copy", R.string.chat_action_copy, R.drawable.ic_content_copy, 0) { copy(context, it) } },
         text?.let { action("action_share", R.string.chat_action_share, R.drawable.ic_share, 0) { share(context, it) } },
+        text?.let { action("action_export", R.string.chat_export, R.drawable.ic_upload_file, 0) { host.dialog(DialogKind.EXPORT, note.id) } },
         favorite,
         action("action_tags", R.string.chat_action_tags, R.drawable.ic_label, 1) { host.dialog(DialogKind.TAGS, note.id) },
         action("action_summarize", R.string.chat_action_summarize, R.drawable.ic_auto_awesome, 1) { host.summarize(note.id) }.takeIf { canSummarize },

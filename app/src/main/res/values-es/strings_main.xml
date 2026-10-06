@@ -169,4 +169,13 @@
     <string name="picker_current">Chat actual</string>
     <string name="share_not_audio">Psstext solo lee archivos de audio.</string>
     <string name="chat_playback_speed">Velocidad de reproducción %1$s</string>
+    <string name="chat_export">Exportar…</string>
+    <string name="chat_export_title">Exportar</string>
+    <string name="chat_export_txt">Texto sin formato (.txt)</string>
+    <string name="chat_export_md">Markdown (.md)</string>
+    <string name="chat_export_srt">Subtítulos (.srt)</string>
+    <string name="chat_export_vtt">Subtítulos (.vtt)</string>
+    <string name="chat_export_translation">Usar la traducción</string>
+    <string name="chat_export_done">Archivo guardado</string>
+    <string name="chat_export_failed">No se pudo escribir el archivo</string>
 </resources>
