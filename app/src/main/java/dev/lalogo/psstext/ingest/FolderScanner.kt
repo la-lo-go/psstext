@@ -1,0 +1,88 @@
+package dev.lalogo.psstext.ingest
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import android.util.Log
+import androidx.core.net.toUri
+import dev.lalogo.psstext.data.Source
+import dev.lalogo.psstext.data.SourceGrant
+import dev.lalogo.psstext.data.Sources
+import dev.lalogo.psstext.data.SettingsRepository
+
+/** One voice-note file in a granted tree. */
+data class FoundFile(val source: Source, val tree: Uri, val documentId: String, val lastModified: Long) {
+    val uri: Uri get() = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+}
+
+/** [youngFiles]: some files changed in the last 3 s and were skipped (docs/INGEST-FAILURES.md I7). */
+data class ScanResult(val files: List<FoundFile>, val youngFiles: Boolean)
+
+/** Lists the voice-note files of each granted tree with DocumentsContract queries. Failure list: docs/INGEST-FAILURES.md. */
+class FolderScanner(private val context: Context, private val settings: SettingsRepository) {
+    private class Doc(val id: String, val name: String, val isDir: Boolean, val size: Long, val lastModified: Long)
+
+    suspend fun scan(now: Long): ScanResult {
+        val results = settings.current().grants.mapNotNull { (id, grant) -> Sources.byId(id)?.let { scanSource(it, grant, now) } }
+        return ScanResult(results.flatMap { it.files }.sortedBy { it.lastModified }, results.any { it.youngFiles })
+    }
+
+    private suspend fun scanSource(source: Source, grant: SourceGrant, now: Long): ScanResult {
+        val tree = grant.treeUri.toUri()
+        val granted = context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }
+        val docs = if (granted) listTree(tree) else null
+        if (docs == null) {
+            Log.w(TAG, "grant lost for ${source.id}")
+            settings.setGrant(source.id, null)
+            return ScanResult(emptyList(), false)
+        }
+        val voice = docs.filter { NAME.matches(it.name) && it.size > 0 && it.lastModified >= grant.since }
+        val (young, ready) = voice.partition { now - it.lastModified < WRITE_SETTLE_MS }
+        return ScanResult(ready.map { FoundFile(source, tree, it.id, it.lastModified) }, young.isNotEmpty())
+    }
+
+    /**
+     * The tree is the voice notes folder (children are week folders) or one week folder (children are files).
+     * Null means a revoked grant (I1) or a missing folder (I2).
+     */
+    private fun listTree(tree: Uri): List<Doc>? = try {
+        children(tree, DocumentsContract.getTreeDocumentId(tree))?.let { top ->
+            val weeks = top.filter { it.isDir && WEEK.matches(it.name) }.sortedByDescending { it.name }.take(WEEKS)
+            top.filterNot { it.isDir } + weeks.flatMap { children(tree, it.id).orEmpty() }
+        }
+    } catch (e: SecurityException) {
+        Log.w(TAG, "tree not readable", e)
+        null
+    } catch (e: IllegalArgumentException) {
+        Log.w(TAG, "tree not found", e)
+        null
+    }
+
+    /** DocumentsProvider gives a null cursor when the document does not exist. */
+    private fun children(tree: Uri, parentId: String): List<Doc>? =
+        context.contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId), PROJECTION, null, null, null)?.use { c ->
+            List(c.count) {
+                c.moveToPosition(it)
+                Doc(
+                    id = c.getString(0),
+                    name = c.getString(1).orEmpty(),
+                    isDir = c.getString(2) == Document.MIME_TYPE_DIR,
+                    size = if (c.isNull(3)) 0L else c.getLong(3),
+                    lastModified = if (c.isNull(4)) 0L else c.getLong(4),
+                )
+            }
+        }
+
+    private companion object {
+        const val TAG = "FolderScanner"
+        const val WEEKS = 2
+        const val WRITE_SETTLE_MS = 3_000L
+        val NAME = Regex("""PTT-.*\.opus""", RegexOption.IGNORE_CASE)
+        val WEEK = Regex("""\d{6}""")
+        val PROJECTION = arrayOf(
+            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
+            Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED,
+        )
+    }
+}

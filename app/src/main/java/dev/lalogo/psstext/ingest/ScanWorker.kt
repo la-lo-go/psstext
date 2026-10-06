@@ -1,0 +1,105 @@
+package dev.lalogo.psstext.ingest
+
+import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
+import androidx.core.app.NotificationManagerCompat
+import androidx.room.withTransaction
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import dev.lalogo.psstext.audio.AudioDecoder
+import dev.lalogo.psstext.data.SettingsRepository
+import dev.lalogo.psstext.data.db.AppDatabase
+import dev.lalogo.psstext.data.db.Attribution
+import dev.lalogo.psstext.data.db.Chat
+import dev.lalogo.psstext.data.db.NoteStatus
+import dev.lalogo.psstext.data.db.NotificationHint
+import dev.lalogo.psstext.data.db.VoiceNote
+import dev.lalogo.psstext.work.TranscribeScheduler
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+
+/** Finds new voice-note files, attributes them to chats, and queues them. Failure lists: docs/INGEST-FAILURES.md, docs/ATTRIBUTION-FAILURES.md. */
+class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+    private val db: AppDatabase by inject()
+    private val settings: SettingsRepository by inject()
+
+    override suspend fun doWork(): Result {
+        val now = System.currentTimeMillis()
+        val scan = FolderScanner(applicationContext, settings).scan(now)
+        val listenerOn = NotificationManagerCompat.getEnabledListenerPackages(applicationContext).contains(applicationContext.packageName)
+        val retryAt = newFiles(scan.files).mapNotNull { ingest(it, listenerOn, now) }.minOrNull()
+        db.hints().deleteUnusedBefore(now - HINT_TTL_MS)
+        followUp(now, scan.youngFiles, retryAt)
+        return Result.success()
+    }
+
+    private suspend fun newFiles(files: List<FoundFile>): List<FoundFile> {
+        val known = files.map { it.documentId }.chunked(SQL_CHUNK).flatMap { db.notes().knownDocuments(it) }.toSet()
+        return files.filterNot { it.documentId in known }
+    }
+
+    /** Returns the time to retry when the file must wait for a late notification (I21), else null. */
+    private suspend fun ingest(file: FoundFile, listenerOn: Boolean, now: Long): Long? {
+        val t = file.lastModified
+        val duration = AudioDecoder.durationMs(applicationContext, file.uri)
+        val candidates = db.hints().candidates(file.source.id, t - ATTRIBUTION_WINDOW_MS, t + ATTRIBUTION_WINDOW_MS)
+        val result = attribute(t, duration, candidates)
+        val hint = result.hint
+        if (hint == null && listenerOn && now - t < ATTRIBUTION_WINDOW_MS) return t + ATTRIBUTION_WINDOW_MS
+        val chat = hint?.let { chatFor(it) }
+        val (status, detail) = statusFor(hint, chat, listenerOn)
+        val note = VoiceNote(
+            chatId = chat?.id, sender = hint?.sender?.takeIf { it.isNotEmpty() }, documentId = file.documentId,
+            uri = file.uri.toString(), receivedAt = t, durationMs = duration ?: hint?.durationMs ?: 0L,
+            status = status, attribution = result.attribution, detail = detail,
+        )
+        val noteId = db.withTransaction {
+            db.notes().insert(note).also { if (it != -1L && hint != null) db.hints().markUsed(hint.id, it) }
+        }
+        if (noteId != -1L && status == NoteStatus.QUEUED) TranscribeScheduler.enqueue(applicationContext, noteId, expedited = false)
+        return null
+    }
+
+    /** No hint with listener access on: probably a sent note (I40). */
+    private fun statusFor(hint: NotificationHint?, chat: Chat?, listenerOn: Boolean): Pair<NoteStatus, String?> = when {
+        hint == null && listenerOn -> NoteStatus.SKIPPED to "no_notification"
+        chat?.autoOn == false -> NoteStatus.SKIPPED to "auto_off"
+        else -> NoteStatus.QUEUED to null
+    }
+
+    /** Creates the chat, or updates its title and avatar after a rename (A10). */
+    private suspend fun chatFor(hint: NotificationHint): Chat {
+        val existing = db.chats().find(hint.source, hint.chatKey) ?: return insertChat(hint)
+        val updated = existing.copy(title = hint.chatTitle, avatarPath = hint.avatarPath ?: existing.avatarPath)
+        if (updated != existing) db.chats().update(updated)
+        return updated
+    }
+
+    private suspend fun insertChat(hint: NotificationHint): Chat {
+        val chat = Chat(source = hint.source, key = hint.chatKey, title = hint.chatTitle, isGroup = hint.isGroup, avatarPath = hint.avatarPath)
+        return try {
+            chat.copy(id = db.chats().insert(chat))
+        } catch (e: SQLiteConstraintException) {
+            db.chats().find(hint.source, hint.chatKey) ?: throw e
+        }
+    }
+
+    /** Each reason ends in a bounded time (I51). An other pending scan makes its own decision (I28). */
+    private suspend fun followUp(now: Long, youngFiles: Boolean, retryAt: Long?) {
+        val delays = listOfNotNull(
+            YOUNG_FILE_RESCAN_MS.takeIf { youngFiles },
+            retryAt?.let { it - now + RETRY_SLACK_MS },
+            YOUNG_HINT_RESCAN_MS.takeIf { db.hints().unusedSince(now - ATTRIBUTION_WINDOW_MS) > 0 },
+        )
+        val delay = delays.minOrNull() ?: return
+        if (!ScanScheduler.hasPending(applicationContext, id)) ScanScheduler.enqueue(applicationContext, delay.coerceAtLeast(0))
+    }
+
+    private companion object {
+        const val SQL_CHUNK = 500
+        const val HINT_TTL_MS = 24 * 60 * 60_000L
+        const val YOUNG_FILE_RESCAN_MS = 5_000L
+        const val YOUNG_HINT_RESCAN_MS = 30_000L
+        const val RETRY_SLACK_MS = 1_000L
+    }
+}
