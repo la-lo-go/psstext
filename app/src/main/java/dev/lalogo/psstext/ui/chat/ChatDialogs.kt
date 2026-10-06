@@ -139,9 +139,10 @@ fun TagsDialog(mine: Set<Long>, tags: List<Tag>, onAdd: (String) -> Unit, onRemo
 }
 
 @Composable
-fun RetranscribeDialog(models: List<CatalogModel>, languages: List<String>, onConfirm: (String?, String?) -> Unit, onDismiss: () -> Unit) {
+fun RetranscribeDialog(models: List<CatalogModel>, languages: List<String>, onConfirm: (String?, String?, Int?) -> Unit, onDismiss: () -> Unit) {
     var model by rememberSaveable { mutableStateOf<String?>(null) }
     var language by rememberSaveable { mutableStateOf<String?>(null) }
+    var speakers by rememberSaveable { mutableStateOf<Int?>(null) }
     val chosen = models.firstOrNull { it.id == model }
     // A chosen model offers only its own languages. "Automatic" lets the resolution of docs/PLAN.md 6.4 and 6.5 decide.
     val shown = chosen?.languages ?: languages
@@ -167,16 +168,32 @@ fun RetranscribeDialog(models: List<CatalogModel>, languages: List<String>, onCo
                         shown.map { Option("retranscribe_language_$it", languageName(it), it) },
                     language,
                 ) { language = it }
+                SectionHeader(stringResource(R.string.chat_setting_speakers))
+                RadioList(
+                    listOf(Option("retranscribe_speakers_chat", stringResource(R.string.chat_speakers_chat), null)) +
+                        SPEAKER_CHOICES.map { Option("retranscribe_speakers_$it", speakersLabel(it), it) },
+                    speakers,
+                ) { speakers = it }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(model, language) }, modifier = Modifier.testTag("retranscribe_confirm")) { Text(stringResource(R.string.chat_retranscribe)) }
+            TextButton(onClick = { onConfirm(model, language, speakers) }, modifier = Modifier.testTag("retranscribe_confirm")) { Text(stringResource(R.string.chat_retranscribe)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
 /** Move one or more notes. [onMove] gets a chat ID (null: "No chat") or the name of a new chat. */
+/** The choices of "People speaking": off, automatic, or a number (docs/DIARIZATION.md). */
+val SPEAKER_CHOICES = listOf(0, -1, 2, 3, 4, 5, 6)
+
+@Composable
+fun speakersLabel(speakers: Int): String = when (speakers) {
+    0 -> stringResource(R.string.chat_speakers_off)
+    -1 -> stringResource(R.string.chat_speakers_auto)
+    else -> stringResource(R.string.chat_speakers_n, speakers)
+}
+
 @Composable
 fun MovePicker(chats: List<Chat>, current: Long?, onMove: (Long?, String?) -> Unit, onDismiss: () -> Unit) {
     ChatPicker(

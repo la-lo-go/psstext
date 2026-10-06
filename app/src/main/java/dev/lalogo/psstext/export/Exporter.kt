@@ -1,6 +1,9 @@
 package dev.lalogo.psstext.export
 
 import dev.lalogo.psstext.data.db.NoteItem
+import dev.lalogo.psstext.data.ownText
+import dev.lalogo.psstext.engine.Turn
+import dev.lalogo.psstext.engine.decodeTurns
 import dev.lalogo.psstext.engine.TimedWord
 import dev.lalogo.psstext.engine.decodeWords
 import java.time.Instant
@@ -30,15 +33,31 @@ object Exporter {
     private const val PAUSE_SECONDS = 0.8f
     private const val MIN_CUE_SECONDS = 0.3f
     private const val MS = 1000
+    private const val TURN_SLACK = 0.3f
     private const val MINUTE_MS = 60_000L
     private const val HOUR_MS = 3_600_000L
     private val SENTENCE_END = setOf('.', '?', '!', '…')
     private val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
 
-    /** X1, X2: a note has subtitles when it has word times and its text was not edited. */
-    fun cues(item: NoteItem): List<Cue> {
-        val t = item.transcript?.takeIf { !it.edited } ?: return emptyList()
-        return decodeWords(t.wordsJson)?.let(::cues).orEmpty()
+    /**
+     * X1, X2, X13: a note has subtitles when it has word times and its text was not edited, or when it has speaker turns.
+     * A note with turns gets one or more cues for each turn, and the label of the speaker starts the first cue of a turn.
+     */
+    fun cues(item: NoteItem, label: (Int) -> String): List<Cue> {
+        val t = item.transcript ?: return emptyList()
+        val words = if (t.edited) null else decodeWords(t.wordsJson)
+        val turns = decodeTurns(t.turnsJson)
+        return when {
+            turns != null -> turns.flatMap { turnCues(it, words, label) }
+            words != null -> cues(words)
+            else -> emptyList()
+        }
+    }
+
+    private fun turnCues(turn: Turn, words: List<TimedWord>?, label: (Int) -> String): List<Cue> {
+        val inside = words?.filter { it.s >= turn.s - TURN_SLACK && it.e <= turn.e + TURN_SLACK }.orEmpty()
+        val cues = if (inside.isNotEmpty()) cues(inside) else listOf(Cue(turn.s, turn.e, turn.text.replace("-->", "->")))
+        return cues.mapIndexed { i, c -> if (i == 0) c.copy(text = "${label(turn.speaker)}: ${c.text}") else c }
     }
 
     /** X3, X4: a cue ends at a pause, at the end of a sentence, or when it is too long. */
@@ -86,17 +105,17 @@ object Exporter {
     }
 
     /** One note. A subtitle format falls back to an empty text for a note with no cues: the caller offers it only when [cues] is not empty. */
-    fun note(item: NoteItem, format: ExportFormat, zone: ZoneId, translation: Boolean): String = when {
-        format.isSubtitle -> subtitles(cues(item), format)
-        format == ExportFormat.MARKDOWN -> header(item, zone, bold = true) + "\n\n" + text(item, translation) + "\n"
-        else -> text(item, translation) + "\n"
+    fun note(item: NoteItem, format: ExportFormat, zone: ZoneId, translation: Boolean, label: (Int) -> String): String = when {
+        format.isSubtitle -> subtitles(cues(item, label), format)
+        format == ExportFormat.MARKDOWN -> header(item, zone, bold = true) + "\n\n" + text(item, translation, label) + "\n"
+        else -> text(item, translation, label) + "\n"
     }
 
     /** X8, X9: the notes with no transcript are skipped. Trashed notes are not in the list the screen gives. */
-    fun chat(title: String, items: List<NoteItem>, format: ExportFormat, zone: ZoneId, translation: Boolean): String = buildString {
+    fun chat(title: String, items: List<NoteItem>, format: ExportFormat, zone: ZoneId, translation: Boolean, label: (Int) -> String): String = buildString {
         val md = format == ExportFormat.MARKDOWN
         append(if (md) "# $title" else title).append("\n\n")
-        items.filter { it.transcript != null }.forEach { append(header(it, zone, md)).append("\n").append(text(it, translation)).append("\n\n") }
+        items.filter { it.transcript != null }.forEach { append(header(it, zone, md)).append("\n").append(text(it, translation, label)).append("\n\n") }
     }
 
     private fun header(item: NoteItem, zone: ZoneId, bold: Boolean): String {
@@ -109,8 +128,8 @@ object Exporter {
     private fun duration(ms: Long): String = "%d:%02d".format(Locale.ROOT, ms / MINUTE_MS, ms % MINUTE_MS / MS)
 
     /** X7: the translation when the user asks and the note has one. */
-    private fun text(item: NoteItem, translation: Boolean): String =
-        item.transcript?.let { t -> if (translation) t.translation ?: t.text else t.text }.orEmpty()
+    private fun text(item: NoteItem, translation: Boolean, label: (Int) -> String): String =
+        item.transcript?.let { t -> if (translation) t.translation ?: t.ownText(label) else t.ownText(label) }.orEmpty()
 
     /** X12: only letters, digits, space, dash and underscore. */
     fun fileName(base: String, format: ExportFormat): String {

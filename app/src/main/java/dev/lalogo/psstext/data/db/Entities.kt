@@ -38,6 +38,8 @@ data class Chat(
     val mergedInto: Long? = null,
     // The AutoMigration 2 -> 3 adds a NOT NULL column and needs a SQL default.
     @ColumnInfo(defaultValue = "0") val renamed: Boolean = false,
+    // People speaking in this chat: 0 off, -1 automatic, 2 or more is the number (docs/DIARIZATION.md). The AutoMigration 4 -> 5 needs a SQL default.
+    @ColumnInfo(defaultValue = "0") val speakers: Int = 0,
 )
 
 /**
@@ -91,6 +93,8 @@ data class Transcript(
     val processingMs: Long,
     val createdAt: Long,
     val previousText: String? = null,
+    /** The speaker turns as JSON (see engine/SpeechEngine.kt, [Turn]). Null when the note has no speaker labels. */
+    val turnsJson: String? = null,
 )
 
 /** External-content FTS4 table. Room keeps it in sync with triggers. The rowid is the note ID. */

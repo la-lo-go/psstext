@@ -5,6 +5,7 @@ import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.data.db.AppDatabase
 import dev.lalogo.psstext.engine.Catalog
 import dev.lalogo.psstext.engine.EngineHost
+import dev.lalogo.psstext.engine.SpeakerSeparator
 import dev.lalogo.psstext.models.ModelManager
 import dev.lalogo.psstext.notify.Notifier
 import dev.lalogo.psstext.search.SearchEngine
@@ -32,7 +33,8 @@ val appModule = module {
     single { Notifier(androidContext(), get(), get()) }
     single { Vocabulary(get<AppDatabase>().vocab()) }
     single { CrashGuard(androidContext()) }
-    single { Transcriber(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { SpeakerSeparator(androidContext(), get()) }
+    single { Transcriber(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { SearchEngine(get()) }
     single { ModelManager(androidContext(), get(), get(), get()) }
     single { NoteRepository(androidContext(), get(), get()) }

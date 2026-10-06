@@ -72,6 +72,7 @@ fun ModelsScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(SegmentGap),
         ) {
+            state.speaker?.let { pack -> item(key = "speaker_pack") { SpeakerPackCard(pack, state.wifiOnly, vm::onAction) } }
             item { FilterChips(state, vm::onAction, Modifier.padding(bottom = 10.dp)) }
             if (state.cards.isEmpty()) item { EmptyState(R.drawable.ic_memory, stringResource(R.string.models_empty)) }
             segmentedItems(state.cards, key = { it.model.id }) { seg, card -> ModelCardView(seg, card, state.wifiOnly, vm::onAction) }
@@ -123,6 +124,41 @@ private fun LanguageChip(languages: List<String>, selected: String?, onSelect: (
                     onClick = { open = false; onSelect(code) },
                     modifier = Modifier.testTag("language_$code"),
                 )
+            }
+        }
+    }
+}
+
+/** The speaker model pack (docs/DIARIZATION.md). It sits above the speech models: it is an add-on, not a choice between models. */
+@Composable
+private fun SpeakerPackCard(card: ModelCard, wifiOnly: Boolean, onAction: (ModelsAction) -> Unit) {
+    val context = LocalContext.current
+    val id = card.model.id
+    Surface(Modifier.fillMaxWidth().padding(bottom = 10.dp).testTag("model_$id"), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(painterResource(R.drawable.ic_group), null)
+                Text(stringResource(R.string.speaker_pack_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (card.installed) {
+                    Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.models_installed), Modifier.testTag("installed_$id"), tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Text(stringResource(R.string.speaker_pack_body), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(R.string.models_download_size, Formatter.formatShortFileSize(context, card.model.downloadBytes)) + " · " + stringResource(R.string.models_license, card.model.license),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            val d = card.download
+            when {
+                d is DownloadState.Running -> RunningRow(card.model, d, onAction)
+                d is DownloadState.Queued -> QueuedRow(id, wifiOnly, onAction)
+                card.installed -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { onAction(ModelsAction.AskDelete(id)) }, modifier = Modifier.testTag("delete_$id")) {
+                        Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.models_delete), tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+                else -> DownloadRow(card.model, (d as? DownloadState.Failed)?.code, onAction)
             }
         }
     }

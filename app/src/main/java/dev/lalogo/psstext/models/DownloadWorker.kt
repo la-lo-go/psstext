@@ -20,7 +20,9 @@ import dev.lalogo.psstext.engine.Catalog
 import dev.lalogo.psstext.engine.CatalogModel
 import dev.lalogo.psstext.engine.EngineHost
 import dev.lalogo.psstext.engine.ModelFile
+import dev.lalogo.psstext.engine.SPEAKER_PACK_ID
 import dev.lalogo.psstext.engine.modelDir
+import dev.lalogo.psstext.work.CrashGuard
 import dev.lalogo.psstext.work.TranscribeScheduler
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +48,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     private val db: AppDatabase by inject()
     private val settings: SettingsRepository by inject()
     private val host: EngineHost by inject()
+    private val guard: CrashGuard by inject()
 
     private var doneBefore = 0L
     private var lastReport = 0L
@@ -177,6 +180,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     private suspend fun install(model: CatalogModel) {
         val now = System.currentTimeMillis()
         db.models().upsert(InstalledModel(model.id, model.downloadBytes, null, now))
+        // The speaker pack is no speech model: no speed test, no default, and no note waits for it (docs/DIARIZATION.md S1).
+        if (model.id == SPEAKER_PACK_ID) {
+            guard.speakersDisabled = false
+            return
+        }
         val rtf = measureOnce(model)
         db.models().upsert(InstalledModel(model.id, model.downloadBytes, rtf, now))
         if (settings.current().defaultModelId == BUNDLED_MODEL_ID) settings.setDefaultModel(model.id)

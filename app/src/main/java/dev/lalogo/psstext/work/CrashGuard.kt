@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 
 /** The native code that was running when the process stopped. */
-enum class CrashPhase { ENGINE, TRANSLATE }
+enum class CrashPhase { ENGINE, TRANSLATE, DIARIZE }
 
 data class Crash(val noteId: Long, val phase: CrashPhase)
 
@@ -38,7 +38,13 @@ class CrashGuard(context: Context) {
         get() = prefs.getBoolean(NO_TRANSLATION, false)
         set(value) = prefs.edit(commit = true) { putBoolean(NO_TRANSLATION, value) }
 
+    /** After a crash in the speaker separation, jobs stop separating on this device. A new download of the speaker pack turns it on (docs/DIARIZATION.md S3). */
+    var speakersDisabled: Boolean
+        get() = prefs.getBoolean(NO_SPEAKERS, false)
+        set(value) = prefs.edit(commit = true) { putBoolean(NO_SPEAKERS, value) }
+
     private companion object {
+        const val NO_SPEAKERS = "speakers_disabled"
         const val NOTE = "note"
         const val PHASE = "phase"
         const val NO_TRANSLATION = "translation_disabled"

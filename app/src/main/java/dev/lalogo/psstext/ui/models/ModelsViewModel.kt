@@ -55,6 +55,8 @@ data class ModelFilter(val language: String? = null, val flags: Set<ModelFlag> =
 
 data class ModelsUiState(
     val cards: List<ModelCard> = emptyList(),
+    /** The speaker model pack. It has no default and no filter tags. */
+    val speaker: ModelCard? = null,
     val languages: List<String> = emptyList(),
     val filter: ModelFilter = ModelFilter(),
     val wifiOnly: Boolean = true,
@@ -98,7 +100,8 @@ class ModelsViewModel(
             ModelCard(model, model.bundled || model.id in rows, rows[model.id]?.measuredRtf, model.id == s.defaultModelId, downloads[model.id])
         }
         // The default model is first. sortedByDescending is stable, so the catalog order stays for the others.
-        ModelsUiState(cards.filter(f::matches).sortedByDescending { it.isDefault }, languages, f, s.wifiOnly, c, m)
+        val pack = ModelCard(catalog.speaker, catalog.speaker.id in rows, null, false, downloads[catalog.speaker.id])
+        ModelsUiState(cards.filter(f::matches).sortedByDescending { it.isDefault }, pack, languages, f, s.wifiOnly, c, m)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), ModelsUiState(languages = languages))
 
     fun onAction(action: ModelsAction) {

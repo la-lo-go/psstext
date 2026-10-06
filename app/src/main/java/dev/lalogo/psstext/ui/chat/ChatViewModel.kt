@@ -10,6 +10,7 @@ import dev.lalogo.psstext.data.db.NoteItem
 import dev.lalogo.psstext.data.db.NoteStatus
 import dev.lalogo.psstext.data.db.Tag
 import dev.lalogo.psstext.engine.Catalog
+import dev.lalogo.psstext.engine.SPEAKER_PACK_ID
 import dev.lalogo.psstext.ui.components.languageName
 import dev.lalogo.psstext.engine.CatalogModel
 import dev.lalogo.psstext.engine.offerFor
@@ -48,8 +49,10 @@ data class ChatUiState(
     val modelNames: Map<String, String> = emptyMap(),
     /** Needed language (VoiceNote.detail of NEEDS_MODEL) to the smallest model to download for it. */
     val offers: Map<String, CatalogModel> = emptyMap(),
-    /** Models with a queued or running download. */
+    /** Models with a queued or running download. The speaker pack is one of them. */
     val downloading: Set<String> = emptySet(),
+    /** The speaker model pack is installed (docs/DIARIZATION.md S1). */
+    val speakerInstalled: Boolean = false,
     val translation: TranslationPrep = TranslationPrep.IDLE,
     /** Languages that the on-device summary supports on this phone. */
     val summaryLanguages: Set<String> = emptySet(),
@@ -121,6 +124,7 @@ class ChatViewModel(
             models = catalog.models.filter { it.bundled || it.id in ids },
             offers = neededLanguages(c.notes).mapNotNull { lang -> offerFor(catalog.models, ids, lang)?.let { lang to it } }.toMap(),
             downloading = downloads.filterValues { it !is DownloadState.Failed }.keys,
+            speakerInstalled = SPEAKER_PACK_ID in ids,
             translation = p,
             summaryLanguages = sum.languages,
             summarizing = sum.running,
@@ -131,6 +135,9 @@ class ChatViewModel(
     val state: StateFlow<ChatUiState> = combine(full, query) { s, q -> s.search(q) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), base)
+
+    /** The speaker model pack, for the banner of a chat that asks for separation (docs/DIARIZATION.md S1). */
+    val speakerPack: CatalogModel get() = catalog.speaker
 
     fun openSearch() = query.update { it ?: "" }
     fun search(q: String) = query.update { q }
@@ -150,7 +157,7 @@ class ChatViewModel(
     fun removeTag(noteId: Long, tagId: Long) = act { repo.removeTag(noteId, tagId) }
     fun edit(noteId: Long, text: String) = act { repo.editText(noteId, text) }
     fun undoEdit(noteId: Long) = act { repo.undoEdit(noteId) }
-    fun retranscribe(noteId: Long, modelId: String?, language: String?) = repo.retranscribe(noteId, modelId, language)
+    fun retranscribe(noteId: Long, modelId: String?, language: String?, speakers: Int? = null) = repo.retranscribe(noteId, modelId, language, speakers)
     fun confirm(noteId: Long) = act { repo.confirm(noteId) }
     fun trash(noteId: Long) = act { repo.trash(noteId) }
     fun restore(noteId: Long) = act { repo.restore(noteId) }

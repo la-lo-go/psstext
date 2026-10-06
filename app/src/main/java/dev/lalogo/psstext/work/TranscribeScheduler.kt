@@ -22,15 +22,19 @@ object TranscribeScheduler {
     const val KEY_MODEL = "model_id"
     const val KEY_LANGUAGE = "language"
     const val KEY_USER = "user"
+    const val KEY_SPEAKERS = "speakers"
+
+    /** "Not given": the chat setting decides. A chat value can be any Int from -1 up, so a large negative number is free. */
+    const val NO_SPEAKERS = Int.MIN_VALUE
     private const val NOTE_TAG = "note:"
 
     /** Mirror of the battery setting. PsstextApp keeps it current, so callers need no suspend call. */
     @Volatile var batteryMode: BatteryMode = BatteryMode.NOT_LOW
 
     /** [expedited] marks a user request (share-in, transcribe again). It runs whatever the note status (Q13). */
-    fun enqueue(context: Context, noteId: Long, expedited: Boolean, modelId: String? = null, language: String? = null) {
+    fun enqueue(context: Context, noteId: Long, expedited: Boolean, modelId: String? = null, language: String? = null, speakers: Int? = null) {
         val request = OneTimeWorkRequestBuilder<TranscribeWorker>()
-            .setInputData(workDataOf(KEY_NOTE to noteId, KEY_MODEL to modelId, KEY_LANGUAGE to language, KEY_USER to expedited))
+            .setInputData(workDataOf(KEY_NOTE to noteId, KEY_MODEL to modelId, KEY_LANGUAGE to language, KEY_USER to expedited, KEY_SPEAKERS to (speakers ?: NO_SPEAKERS)))
             .addTag(NOTE_TAG + noteId)
             .apply {
                 // Share-in and user actions have no constraints (docs/PLAN.md 6.6 step 1). WorkManager accepts expedited work in a chain (Q4).

@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import dev.lalogo.psstext.MainActivity
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.NotifyText
+import dev.lalogo.psstext.data.displayText
 import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.data.db.AppDatabase
 import dev.lalogo.psstext.engine.CatalogModel
@@ -51,7 +52,7 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         val prefs = settings.current()
         val locked = prefs.appLock
         val title = chat?.title ?: context.getString(R.string.no_chat)
-        val text = item.transcript?.let { it.translation ?: it.text }?.ifBlank { null } ?: context.getString(R.string.no_speech)
+        val text = item.transcript?.displayText(context)?.ifBlank { null } ?: context.getString(R.string.no_speech)
         val shown = if (prefs.notifyText == NotifyText.START) preview(text) else text
         val header = listOfNotNull(title, item.note.sender?.takeIf { chat?.isGroup == true }).joinToString(" · ")
         val public = context.getString(R.string.notify_new_from, title)
@@ -106,7 +107,7 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
     private suspend fun inbox(ids: List<Long>): NotificationCompat.InboxStyle {
         val style = NotificationCompat.InboxStyle()
         db.notes().items(ids).sortedByDescending { it.note.receivedAt }.take(MAX_LINES).forEach { item ->
-            val text = item.transcript?.let { it.translation ?: it.text }?.ifBlank { null } ?: return@forEach
+            val text = item.transcript?.displayText(context)?.ifBlank { null } ?: return@forEach
             style.addLine(listOfNotNull(item.note.sender, preview(text)).joinToString(": "))
         }
         return style
@@ -208,7 +209,7 @@ class CopyReceiver : BroadcastReceiver(), KoinComponent {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val t = db.transcripts().get(noteId) ?: return@launch
-                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Psstext", t.translation ?: t.text))
+                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Psstext", t.displayText(context)))
             } finally {
                 pending.finish()
             }

@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -275,6 +276,7 @@ fun WordText(
     find: ParsedQuery? = null,
     firstLineGap: Dp = 0.dp,
     onTextLayout: (TextLayoutResult) -> Unit = {},
+    extraStyles: List<AnnotatedString.Range<SpanStyle>> = emptyList(),
 ) {
     val style = highlightStyle()
     val seek by rememberUpdatedState(onSeek)
@@ -282,9 +284,10 @@ fun WordText(
     // One plain text and one tap handler. A link for each word made Compose build a path for each word on every frame,
     // and long chats stopped the main thread (ANR on a Galaxy S24 Ultra).
     val ranges = remember(text, words) { alignWords(text, words) }
-    val annotated = remember(text, ranges, current, style, find) {
+    val annotated = remember(text, ranges, current, style, find, extraStyles) {
         buildAnnotatedString {
             append(text)
+            extraStyles.forEach { addStyle(it.item, it.start, it.end) }
             ranges.getOrNull(current)?.let { addStyle(style, it.first, it.last + 1) }
             find?.let { q -> SearchEngine.highlights(text, q).forEach { addStyle(style, it.first, it.last + 1) } }
         }

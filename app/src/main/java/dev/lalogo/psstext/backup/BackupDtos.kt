@@ -39,11 +39,12 @@ data class ChatDto(
     val translateOn: Boolean = false,
     val mergedInto: Long? = null,
     val renamed: Boolean = false,
+    val speakers: Int = 0,
 ) {
-    fun toEntity() = Chat(id, source, key, title, isGroup, avatarPath, pinned, archived, autoOn, muted, languageLock, modelLock, translateOn, mergedInto, renamed)
+    fun toEntity() = Chat(id, source, key, title, isGroup, avatarPath, pinned, archived, autoOn, muted, languageLock, modelLock, translateOn, mergedInto, renamed, speakers)
 }
 
-fun Chat.toDto() = ChatDto(id, source, key, title, isGroup, avatarPath, pinned, archived, autoOn, muted, languageLock, modelLock, translateOn, mergedInto, renamed)
+fun Chat.toDto() = ChatDto(id, source, key, title, isGroup, avatarPath, pinned, archived, autoOn, muted, languageLock, modelLock, translateOn, mergedInto, renamed, speakers)
 
 @Serializable
 data class NoteDto(
@@ -88,16 +89,17 @@ data class TranscriptDto(
     val processingMs: Long = 0,
     val createdAt: Long = 0,
     val previousText: String? = null,
+    val turnsJson: String? = null,
 ) {
     fun toEntity() = Transcript(
         noteId, text, normText, language, modelId, wordsJson, edited, translation, normTranslation, translationLanguage, summary, normSummary,
-        processingMs, createdAt, previousText,
+        processingMs, createdAt, previousText, turnsJson,
     )
 }
 
 fun Transcript.toDto() = TranscriptDto(
     noteId, text, normText, language, modelId, wordsJson, edited, translation, normTranslation, translationLanguage, summary, normSummary,
-    processingMs, createdAt, previousText,
+    processingMs, createdAt, previousText, turnsJson,
 )
 
 @Serializable

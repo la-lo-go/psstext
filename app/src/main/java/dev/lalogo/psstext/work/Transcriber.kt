@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.util.Log
 import dev.lalogo.psstext.audio.AudioDecoder
 import dev.lalogo.psstext.audio.DecodeException
+import dev.lalogo.psstext.audio.Chunk
 import dev.lalogo.psstext.audio.VadChunker
 import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.data.db.AppDatabase
@@ -20,7 +21,13 @@ import dev.lalogo.psstext.engine.EngineLoadException
 import dev.lalogo.psstext.engine.EngineResult
 import dev.lalogo.psstext.engine.Resolution
 import dev.lalogo.psstext.engine.SAMPLE_RATE
+import dev.lalogo.psstext.engine.SpeakerSeparator
+import dev.lalogo.psstext.engine.SpeechEngine
+import dev.lalogo.psstext.engine.Span
 import dev.lalogo.psstext.engine.TimedWord
+import dev.lalogo.psstext.engine.Turn
+import dev.lalogo.psstext.engine.Turns
+import dev.lalogo.psstext.engine.encodeTurns
 import dev.lalogo.psstext.engine.offerFor
 import dev.lalogo.psstext.engine.phoneLanguage
 import dev.lalogo.psstext.engine.resolveModel
@@ -49,6 +56,7 @@ class Transcriber(
     private val notifier: Notifier,
     private val vocabulary: Vocabulary,
     private val guard: CrashGuard,
+    private val separator: SpeakerSeparator,
 ) {
     private class Failed(val kind: String, val missing: Boolean = false) : Exception(kind)
 
@@ -59,6 +67,9 @@ class Transcriber(
         /** The statuses that an automatic request, or a request that runs again, transcribes (docs/ENGINE-FAILURES.md Q7, Q13). */
         val AUTO_RUN = setOf(NoteStatus.QUEUED, NoteStatus.RUNNING, NoteStatus.NEEDS_MODEL)
 
+        /** Audio around a turn that the separation cut (docs/DIARIZATION.md section 2). */
+        const val TURN_PAD = 0.15f
+
         @Volatile var recovered = false
     }
 
@@ -67,10 +78,10 @@ class Transcriber(
      * outside the chain (Q15), and recovery must not reset the note of a running job (Q5).
      * [force]: a user request at its first attempt runs whatever the note status.
      */
-    suspend fun run(noteId: Long, modelId: String?, language: String?, force: Boolean) = serial.withLock {
+    suspend fun run(noteId: Long, modelId: String?, language: String?, force: Boolean, speakers: Int? = null) = serial.withLock {
         recoverOnce()
         val note = db.notes().get(noteId)?.takeIf { it.trashedAt == null && (force || it.status in AUTO_RUN) } ?: return@withLock
-        runOne(note, modelId, language)
+        runOne(note, modelId, language, speakers)
     }
 
     suspend fun recover() = serial.withLock { recoverOnce() }
@@ -92,10 +103,15 @@ class Transcriber(
         val crash = guard.consume() ?: return
         Log.w(TAG, "native crash in the last process: $crash")
         // An engine crash fails the note. A translation crash keeps the saved transcript and turns translation off (T5).
-        if (crash.phase == CrashPhase.ENGINE) db.notes().setStatus(crash.noteId, NoteStatus.FAILED, "engine_crash") else guard.translationDisabled = true
+        when (crash.phase) {
+            CrashPhase.ENGINE -> db.notes().setStatus(crash.noteId, NoteStatus.FAILED, "engine_crash")
+            CrashPhase.TRANSLATE -> guard.translationDisabled = true
+            // The note stays queued: it gets a transcript with no speaker labels (docs/DIARIZATION.md S3).
+            CrashPhase.DIARIZE -> guard.speakersDisabled = true
+        }
     }
 
-    private suspend fun runOne(note: VoiceNote, modelId: String?, language: String?) {
+    private suspend fun runOne(note: VoiceNote, modelId: String?, language: String?, speakers: Int?) {
         val chat = note.chatId?.let { db.chats().get(it) }
         val s = settings.current()
         val installed = db.models().all()
@@ -106,7 +122,7 @@ class Transcriber(
         val model = res.model ?: return needsModel(note, chat, res.neededLanguage ?: phoneLanguage(), installed.map { it.modelId }.toSet())
         db.notes().setStatus(note.id, NoteStatus.RUNNING)
         val (t, samples) = try {
-            transcribe(note, model, res)
+            transcribe(note, model, res, speakers ?: chat?.speakers ?: 0)
         } catch (f: Failed) {
             db.notes().setStatus(note.id, NoteStatus.FAILED, f.kind)
             if (f.missing) db.notes().setFileMissing(note.id, true)
@@ -122,10 +138,10 @@ class Transcriber(
     }
 
     /** Decode, recognize and save. Returns the transcript and the sample count. */
-    private suspend fun transcribe(note: VoiceNote, model: CatalogModel, res: Resolution): Pair<Transcript, Int> {
+    private suspend fun transcribe(note: VoiceNote, model: CatalogModel, res: Resolution, people: Int): Pair<Transcript, Int> {
         val pcm = decode(note)
         val started = SystemClock.elapsedRealtime()
-        val result = recognize(note.id, model, pcm, res.language)
+        val result = recognize(note.id, model, pcm, res.language, separate(note.id, pcm, people))
         val t = save(note, model, result, SystemClock.elapsedRealtime() - started)
         // The current row, not [note]: a move to the trash or to another chat during the job stays (Q11).
         db.notes().get(note.id)?.let { current ->
@@ -153,15 +169,28 @@ class Transcriber(
         throw Failed("memory")
     }
 
-    private suspend fun recognize(noteId: Long, model: CatalogModel, pcm: FloatArray, language: String?): EngineResult = try {
+    /**
+     * The speaker turns of the audio, or null to transcribe the whole audio (docs/DIARIZATION.md S1 to S6, S12). Any failure of the
+     * separation leaves a transcript with no labels: the text matters more than the labels.
+     */
+    private suspend fun separate(noteId: Long, pcm: FloatArray, people: Int): List<Span>? {
+        if (people == 0 || guard.speakersDisabled || !separator.isInstalled()) return null
+        return try {
+            guard.around(noteId, CrashPhase.DIARIZE) { Turns.merge(separator.separate(pcm, people)) }.takeIf { Turns.speakerCount(it) > 1 }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: OutOfMemoryError) {
+            Log.w(TAG, "speaker separation: out of memory", e)
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "speaker separation failed", e)
+            null
+        }
+    }
+
+    private suspend fun recognize(noteId: Long, model: CatalogModel, pcm: FloatArray, language: String?, spans: List<Span>?): EngineResult = try {
         guard.around(noteId, CrashPhase.ENGINE) {
-            host.use(model) { engine ->
-                val parts = VadChunker(context).split(pcm, model.maxChunkSec).map { chunk ->
-                    val offset = chunk.start.toFloat() / SAMPLE_RATE
-                    engine.transcribe(chunk.pcm, language).let { r -> r.copy(words = r.words.map { TimedWord(it.w, it.s + offset, it.e + offset) }) }
-                }
-                EngineResult(parts.joinToString(" ") { it.text }.trim(), parts.firstNotNullOfOrNull { it.language }, parts.flatMap { it.words })
-            }
+            host.use(model) { engine -> if (spans == null) wholeAudio(engine, model, pcm, language) else byTurns(engine, model, pcm, spans, language) }
         }
     } catch (e: EngineLoadException) {
         throw Failed("model_files")
@@ -176,11 +205,47 @@ class Transcriber(
         throw Failed("engine")
     }
 
+    private fun wholeAudio(engine: SpeechEngine, model: CatalogModel, pcm: FloatArray, language: String?): EngineResult {
+        val parts = VadChunker(context).split(pcm, model.maxChunkSec).map { chunk -> recognizeChunk(engine, chunk, 0, language) }
+        return EngineResult(parts.joinToString(" ") { it.text }.trim(), parts.firstNotNullOfOrNull { it.language }, parts.flatMap { it.words })
+    }
+
+    /** One recognition for each turn (docs/DIARIZATION.md section 2). The word times stay absolute. A turn with no text is dropped (S14). */
+    private fun byTurns(engine: SpeechEngine, model: CatalogModel, pcm: FloatArray, spans: List<Span>, language: String?): EngineResult {
+        val turns = mutableListOf<Turn>()
+        val words = mutableListOf<TimedWord>()
+        var detected: String? = null
+        spans.forEach { span ->
+            val from = ((span.start - TURN_PAD) * SAMPLE_RATE).toInt().coerceAtLeast(0)
+            val to = ((span.end + TURN_PAD) * SAMPLE_RATE).toInt().coerceAtMost(pcm.size)
+            if (to <= from) return@forEach
+            val parts = VadChunker(context).split(pcm.copyOfRange(from, to), model.maxChunkSec).map { chunk -> recognizeChunk(engine, chunk, from, language) }
+            val text = parts.joinToString(" ") { it.text }.trim()
+            if (text.isEmpty()) return@forEach
+            detected = detected ?: parts.firstNotNullOfOrNull { it.language }
+            words += parts.flatMap { it.words }
+            val last = turns.lastOrNull()
+            if (last != null && last.speaker == span.speaker) {
+                turns[turns.lastIndex] = last.copy(e = span.end, text = last.text + " " + text)
+            } else {
+                turns += Turn(span.start, span.end, span.speaker, text)
+            }
+        }
+        return EngineResult(turns.joinToString("\n") { it.text }, detected, words, turns.takeIf { t -> t.map { it.speaker }.distinct().size > 1 })
+    }
+
+    /** [base] is the first sample of the slice in the whole audio. */
+    private fun recognizeChunk(engine: SpeechEngine, chunk: Chunk, base: Int, language: String?): EngineResult {
+        val offset = (base + chunk.start).toFloat() / SAMPLE_RATE
+        return engine.transcribe(chunk.pcm, language).let { r -> r.copy(words = r.words.map { TimedWord(it.w, it.s + offset, it.e + offset) }) }
+    }
+
     private suspend fun save(note: VoiceNote, model: CatalogModel, r: EngineResult, ms: Long): Transcript {
         val previous = db.transcripts().get(note.id)
         val t = Transcript(
             noteId = note.id, text = r.text, normText = Normalizer.normalize(r.text), language = r.language, modelId = model.id,
             wordsJson = r.words.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) },
+            turnsJson = r.turns?.let(::encodeTurns),
             processingMs = ms, createdAt = System.currentTimeMillis(), previousText = previous?.text,
         )
         db.transcripts().upsert(t)

@@ -113,7 +113,12 @@ import dev.lalogo.psstext.data.db.NoteItem
 import dev.lalogo.psstext.data.db.NoteStatus
 import dev.lalogo.psstext.data.db.VoiceNote
 import dev.lalogo.psstext.engine.TimedWord
+import dev.lalogo.psstext.engine.SPEAKER_PACK_ID
+import dev.lalogo.psstext.engine.decodeTurns
 import dev.lalogo.psstext.engine.decodeWords
+import dev.lalogo.psstext.data.displayText
+import dev.lalogo.psstext.data.ownText
+import dev.lalogo.psstext.data.speakerLabel
 import dev.lalogo.psstext.search.ParsedQuery
 import dev.lalogo.psstext.search.SearchEngine
 import dev.lalogo.psstext.search.TextTerm
@@ -267,7 +272,7 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
                 selection = emptySet()
             }
             SelectAction.COPY -> {
-                copy(context, chosenItems.mapNotNull { it.transcript?.let { t -> t.translation ?: t.text } }.joinToString("\n\n"))
+                copy(context, chosenItems.mapNotNull { it.transcript?.displayText(context) }.joinToString("\n\n"))
                 selection = emptySet()
             }
         }
@@ -309,6 +314,9 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (state.loaded && (state.chat?.speakers ?: 0) != 0 && !state.speakerInstalled) {
+                item(key = "speaker_banner") { SpeakerBanner(vm.speakerPack, SPEAKER_PACK_ID in state.downloading) { vm.download(SPEAKER_PACK_ID) } }
+            }
             items(rows, key = { it.key }) { row ->
                 when (row) {
                     is DayEntry -> DayChip(row)
@@ -487,8 +495,8 @@ private fun NoteDialogs(kind: DialogKind, item: NoteItem, state: ChatUiState, vm
     val id = item.note.id
     when (kind) {
         DialogKind.TAGS -> TagsDialog(item.tags.map { it.id }.toSet(), state.tags, { vm.addTag(id, it) }, { vm.removeTag(id, it) }, onDismiss)
-        DialogKind.EDIT -> EditDialog(item.transcript?.text.orEmpty(), { vm.edit(id, it); onDismiss() }, onDismiss)
-        DialogKind.RETRANSCRIBE -> RetranscribeDialog(state.models, state.languages, { model, lang -> vm.retranscribe(id, model, lang); onDismiss() }, onDismiss)
+        DialogKind.EDIT -> EditDialog(item.transcript?.ownText(LocalContext.current::speakerLabel).orEmpty(), { vm.edit(id, it); onDismiss() }, onDismiss)
+        DialogKind.RETRANSCRIBE -> RetranscribeDialog(state.models, state.languages, { model, lang, people -> vm.retranscribe(id, model, lang, people); onDismiss() }, onDismiss)
         DialogKind.MOVE -> MovePicker(state.chats, item.note.chatId, { to, name -> vm.moveAll(setOf(id), to, name); onDismiss() }, onDismiss)
         DialogKind.EXPORT -> ChatExport(state.chat?.title ?: stringResource(R.string.no_chat), state.notes, id) { onDismiss(); onExport(it) }
     }
@@ -553,7 +561,7 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
     val a11y = Modifier.semantics {
         this.selected = selected
         customActions = listOfNotNull(
-            t?.let { tr -> CustomAccessibilityAction(copyLabel) { copy(context, tr.translation ?: tr.text); true } },
+            t?.let { tr -> CustomAccessibilityAction(copyLabel) { copy(context, tr.displayText(context)); true } },
             CustomAccessibilityAction(favoriteLabel) { host.vm.setFavorite(note.id, !note.favorite); true },
             CustomAccessibilityAction(deleteLabel) { host.delete(note.id); true },
         )
@@ -651,7 +659,7 @@ private fun NoteMenu(item: NoteItem, host: NoteHost, canSummarize: Boolean) {
 private fun noteActions(context: Context, item: NoteItem, host: NoteHost, canSummarize: Boolean): List<SheetAction> {
     val note = item.note
     val t = item.transcript
-    val text = t?.let { it.translation ?: it.text }
+    val text = t?.displayText(context)
     // Groups by intent: give the text away, organize the note, redo it, delete it.
     fun action(tag: String, @StringRes label: Int, @DrawableRes icon: Int, group: Int, run: () -> Unit) = SheetAction(tag, context.getString(label), icon, group = group, onClick = run)
     val favorite = if (note.favorite) {
@@ -765,19 +773,9 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer
     val id = note.id
     val bodyLarge = MaterialTheme.typography.bodyLarge
     val searching = find != null
+    val turns = remember(t.turnsJson) { decodeTurns(t.turnsJson) }
     val original = @Composable { firstGap: Dp ->
-        val starts = remember(t.text, words) { words?.let { alignWords(t.text, it) } }
-        // Changes once for each word, not at each tick of the player.
-        val focus by remember(words, player, id) { derivedStateOf { words?.let { starts?.getOrNull(currentWord(it, player.positionOf(id)))?.first } ?: -1 } }
-        Collapsible("note_expand_$id", force = searching, focus = focus) { onLayout ->
-            val tag = Modifier.testTag("note_text_$id")
-            if (words != null) {
-                val position by rememberPosition(player, id)
-                WordText(t.text, words, position, { player.seekTo(note, it, play = true) }, tag, find, firstGap, onLayout)
-            } else {
-                GapText(found(t.text, find), firstGap, tag, bodyLarge, onLayout)
-            }
-        }
+        if (turns != null) TurnsBody(note, turns, words, player, find, firstGap, searching) else PlainBody(note, t.text, words, player, find, firstGap, searching)
     }
     val translation = t.translation
     if (translation == null) {
@@ -803,6 +801,24 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer
     AnimatedVisibility(open) { original(0.dp) }
 }
 
+/** The text of a note with no speaker turns: with word times the word that plays is highlighted. */
+@Composable
+private fun PlainBody(note: VoiceNote, text: String, words: List<TimedWord>?, player: ChatPlayer, find: ParsedQuery?, firstGap: Dp, searching: Boolean) {
+    val id = note.id
+    val starts = remember(text, words) { words?.let { alignWords(text, it) } }
+    // Changes once for each word, not at each tick of the player.
+    val focus by remember(words, player, id) { derivedStateOf { words?.let { starts?.getOrNull(currentWord(it, player.positionOf(id)))?.first } ?: -1 } }
+    Collapsible("note_expand_$id", force = searching, focus = focus) { onLayout ->
+        val tag = Modifier.testTag("note_text_$id")
+        if (words != null) {
+            val position by rememberPosition(player, id)
+            WordText(text, words, position, { player.seekTo(note, it, play = true) }, tag, find, firstGap, onLayout)
+        } else {
+            GapText(found(text, find), firstGap, tag, MaterialTheme.typography.bodyLarge, onLayout)
+        }
+    }
+}
+
 /**
  * Text that shows at most [COLLAPSED_LINES] lines when it is closed. The closed text is a fixed viewport over the full
  * layout: the last line fades out under the expand button, so the cut is clear. [focus] is the character offset of the
@@ -810,7 +826,7 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer
  * text and removes the button. The text is plain (no SelectionContainer), because a long press on the bubble selects the note.
  */
 @Composable
-private fun Collapsible(tag: String, force: Boolean = false, focus: Int = -1, text: @Composable ((TextLayoutResult) -> Unit) -> Unit) {
+internal fun Collapsible(tag: String, force: Boolean = false, focus: Int = -1, text: @Composable ((TextLayoutResult) -> Unit) -> Unit) {
     var open by rememberSaveable(tag) { mutableStateOf(false) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val scroll = rememberScrollState()

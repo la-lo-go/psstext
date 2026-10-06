@@ -216,4 +216,6 @@
     <string name="settings_section_calls">Call recordings</string>
     <string name="settings_folder_calls">Call recordings folder</string>
     <string name="calls_chat">Calls</string>
+    <string name="speaker_pack_title">Speaker separation</string>
+    <string name="speaker_pack_body">Writes who speaks in each line. Useful for calls. It works with every speech model.</string>
 </resources>

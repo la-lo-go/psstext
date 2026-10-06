@@ -10,6 +10,9 @@ import androidx.core.net.toUri
 import androidx.room.withTransaction
 import androidx.work.WorkManager
 import dev.lalogo.psstext.audio.AudioDecoder
+import dev.lalogo.psstext.engine.decodeTurns
+import dev.lalogo.psstext.engine.encodeTurns
+import dev.lalogo.psstext.engine.parseLabeled
 import dev.lalogo.psstext.data.db.AppDatabase
 import dev.lalogo.psstext.data.db.Attribution
 import dev.lalogo.psstext.data.db.Chat
@@ -191,8 +194,11 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
     /** Edit keeps one undo level in previousText. The FTS triggers update the index. */
     suspend fun editText(noteId: Long, text: String) = db.withTransaction {
         val t = db.transcripts().get(noteId) ?: return@withTransaction
-        val norm = Normalizer.normalize(text)
-        db.transcripts().upsert(t.copy(text = text, normText = norm, edited = true, previousText = t.text))
+        // docs/DIARIZATION.md S19: labeled lines that still match the turns update the turns. Any other change drops them.
+        val turns = decodeTurns(t.turnsJson)?.let { parseLabeled(text, it) }
+        val plain = turns?.joinToString("\n") { it.text } ?: text
+        val norm = Normalizer.normalize(plain)
+        db.transcripts().upsert(t.copy(text = plain, normText = norm, edited = true, previousText = t.text, turnsJson = turns?.let(::encodeTurns)))
         vocabulary.add(norm)
     }
 
@@ -202,8 +208,9 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
         db.transcripts().upsert(t.copy(text = previous, normText = Normalizer.normalize(previous), previousText = null, edited = false))
     }
 
-    fun retranscribe(noteId: Long, modelId: String?, language: String?) {
-        TranscribeScheduler.enqueue(context, noteId, expedited = true, modelId = modelId, language = language)
+    /** [speakers] null uses the setting of the chat (docs/DIARIZATION.md S22). */
+    fun retranscribe(noteId: Long, modelId: String?, language: String?, speakers: Int? = null) {
+        TranscribeScheduler.enqueue(context, noteId, expedited = true, modelId = modelId, language = language, speakers = speakers)
     }
 
     suspend fun transcribeSkipped(noteId: Long) {

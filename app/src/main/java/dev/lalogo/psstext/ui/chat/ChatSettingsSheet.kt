@@ -81,6 +81,12 @@ fun ChatSettingsSheet(chat: Chat, state: ChatUiState, vm: ChatViewModel, onMerge
                 value = chat.modelLock?.let { state.modelNames[it] ?: it } ?: defaultModel,
                 options = listOf(Option("model_option_none", defaultModel, null)) + state.models.map { Option("model_option_${it.id}", it.name, it.id) },
             ) { id -> vm.updateChat { it.copy(modelLock = id) } }
+            ChoiceRow(
+                tag = "setting_speakers",
+                label = R.string.chat_setting_speakers,
+                value = speakersLabel(chat.speakers),
+                options = SPEAKER_CHOICES.map { Option("speakers_option_$it", speakersLabel(it), it) },
+            ) { n -> vm.updateChat { it.copy(speakers = n ?: 0) } }
             SwitchRow("setting_translate", R.string.chat_setting_translate, R.string.chat_setting_translate_hint, chat.translateOn, vm::setTranslate)
             TranslationStatus(state.translation, vm::prepareTranslation)
             SwitchRow("setting_pin", R.string.chat_setting_pin, null, chat.pinned) { on -> vm.updateChat { it.copy(pinned = on) } }

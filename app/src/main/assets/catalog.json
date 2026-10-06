@@ -548,5 +548,33 @@
    "maxChunkSec": 30,
    "quality": 5
   }
- ]
+ ],
+ "speaker": {
+  "id": "speaker-separation",
+  "name": "Speaker separation",
+  "engine": "sherpa-diarization",
+  "kind": "speaker",
+  "files": [
+   {
+    "path": "segmentation.int8.onnx",
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/model.int8.onnx",
+    "sha256": "d582f4b4c6b48205de7e0643c57df0df5615a3c176189be3fc461e9d18827b5d",
+    "bytes": 1540506
+   },
+   {
+    "path": "embedding.onnx",
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+    "sha256": "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2",
+    "bytes": 28281164
+   }
+  ],
+  "ramMb": 150,
+  "languages": [],
+  "detectsLanguage": false,
+  "punctuation": false,
+  "wordTimestamps": false,
+  "license": "MIT, Apache-2.0",
+  "maxChunkSec": 0,
+  "quality": 0
+ }
 }

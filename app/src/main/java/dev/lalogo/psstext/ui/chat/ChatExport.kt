@@ -45,7 +45,8 @@ fun ChatExport(chatTitle: String, notes: List<NoteItem>, noteId: Long?, onResult
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val items = remember(notes, noteId) { if (noteId == null) notes else notes.filter { it.note.id == noteId } }
-    val subtitles = noteId != null && items.firstOrNull()?.let { Exporter.cues(it).isNotEmpty() } == true
+    val label: (Int) -> String = { context.getString(R.string.speaker_label, it + 1) }
+    val subtitles = noteId != null && items.firstOrNull()?.let { Exporter.cues(it, label).isNotEmpty() } == true
     val formats = listOf(ExportFormat.TXT, ExportFormat.MARKDOWN) + if (subtitles) listOf(ExportFormat.SRT, ExportFormat.VTT) else emptyList()
     val hasTranslation = items.any { it.transcript?.translation != null }
     var translation by remember { mutableStateOf(false) }
@@ -55,7 +56,7 @@ fun ChatExport(chatTitle: String, notes: List<NoteItem>, noteId: Long?, onResult
             if (uri == null) {
                 onResult(null)
             } else {
-                scope.launch { onResult(write(context, uri, build(chatTitle, items, noteId, format, translation))) }
+                scope.launch { onResult(write(context, uri, build(chatTitle, items, noteId, format, translation, label))) }
             }
         }
     }
@@ -94,9 +95,9 @@ private fun ExportFormat.label(): Int = when (this) {
     ExportFormat.VTT -> R.string.chat_export_vtt
 }
 
-private fun build(title: String, items: List<NoteItem>, noteId: Long?, format: ExportFormat, translation: Boolean): String {
+private fun build(title: String, items: List<NoteItem>, noteId: Long?, format: ExportFormat, translation: Boolean, label: (Int) -> String): String {
     val zone = ZoneId.systemDefault()
-    return if (noteId == null) Exporter.chat(title, items, format, zone, translation) else Exporter.note(items.first(), format, zone, translation)
+    return if (noteId == null) Exporter.chat(title, items, format, zone, translation, label) else Exporter.note(items.first(), format, zone, translation, label)
 }
 
 /** X11: a failed write gives false and no crash. The write runs off the main thread (X14). */

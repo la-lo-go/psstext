@@ -13,7 +13,12 @@ private val wordsJson = Json { ignoreUnknownKeys = true }
 fun decodeWords(json: String?): List<TimedWord>? =
     json?.let { runCatching { wordsJson.decodeFromString<List<TimedWord>>(it) }.getOrNull() }?.takeIf { it.isNotEmpty() }
 
-data class EngineResult(val text: String, val language: String?, val words: List<TimedWord>)
+/** One speaker turn. [s] and [e] are seconds from the start of the note. [speaker] counts from 0 in the order of first speech (docs/DIARIZATION.md). */
+@Serializable
+data class Turn(val s: Float, val e: Float, val speaker: Int, val text: String)
+
+/** [turns] is null for a note with no speaker separation. [text] is the plain text of all turns, one turn on each line. */
+data class EngineResult(val text: String, val language: String?, val words: List<TimedWord>, val turns: List<Turn>? = null)
 
 /** One loaded model. Not thread-safe: EngineHost serializes all calls. */
 interface SpeechEngine {

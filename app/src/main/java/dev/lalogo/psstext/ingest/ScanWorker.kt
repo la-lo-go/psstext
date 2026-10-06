@@ -93,7 +93,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val title = name ?: applicationContext.getString(R.string.calls_chat)
         val key = "calls:" + Normalizer.normalize(title)
         db.chats().findActive(Sources.CALLS_ID, key)?.let { return it }
-        val chat = Chat(source = Sources.CALLS_ID, key = key, title = title)
+        val chat = Chat(source = Sources.CALLS_ID, key = key, title = title, speakers = CALL_SPEAKERS)
         return try {
             chat.copy(id = db.chats().insert(chat))
         } catch (e: SQLiteConstraintException) {
@@ -144,6 +144,9 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     private companion object {
         const val SQL_CHUNK = 500
+
+        /** A call has two people: its chat starts with two (docs/DIARIZATION.md S25). */
+        const val CALL_SPEAKERS = 2
         const val HINT_TTL_MS = 24 * 60 * 60_000L
         const val YOUNG_FILE_RESCAN_MS = 5_000L
         const val YOUNG_HINT_RESCAN_MS = 30_000L

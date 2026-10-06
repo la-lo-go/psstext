@@ -32,7 +32,8 @@ class TranscribeWorker(context: Context, params: WorkerParameters) : CoroutineWo
         // A user request that runs again after a crash or a stop must not ignore the note status (Q7).
         val force = inputData.getBoolean(TranscribeScheduler.KEY_USER, false) && runAttemptCount == 0
         try {
-            transcriber.run(noteId, inputData.getString(TranscribeScheduler.KEY_MODEL), inputData.getString(TranscribeScheduler.KEY_LANGUAGE), force)
+            val speakers = inputData.getInt(TranscribeScheduler.KEY_SPEAKERS, TranscribeScheduler.NO_SPEAKERS).takeIf { it != TranscribeScheduler.NO_SPEAKERS }
+            transcriber.run(noteId, inputData.getString(TranscribeScheduler.KEY_MODEL), inputData.getString(TranscribeScheduler.KEY_LANGUAGE), force, speakers)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

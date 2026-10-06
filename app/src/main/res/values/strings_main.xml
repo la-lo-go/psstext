@@ -176,4 +176,11 @@
     <string name="chat_export_translation">Use the translation</string>
     <string name="chat_export_done">File saved</string>
     <string name="chat_export_failed">Could not write the file</string>
+    <string name="speaker_label">Speaker %d</string>
+    <string name="chat_setting_speakers">People speaking</string>
+    <string name="chat_speakers_off">Off</string>
+    <string name="chat_speakers_auto">Automatic</string>
+    <string name="chat_speakers_n">%d people</string>
+    <string name="chat_speakers_chat">Chat setting</string>
+    <string name="speaker_banner_text">Speaker separation needs a model (about %1$s).</string>
 </resources>

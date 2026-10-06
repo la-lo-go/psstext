@@ -220,4 +220,6 @@
     <string name="settings_section_calls">Grabaciones de llamadas</string>
     <string name="settings_folder_calls">Carpeta de grabaciones de llamadas</string>
     <string name="calls_chat">Llamadas</string>
+    <string name="speaker_pack_title">Separación de voces</string>
+    <string name="speaker_pack_body">Escribe quién habla en cada línea. Útil para llamadas. Funciona con todos los modelos de voz.</string>
 </resources>

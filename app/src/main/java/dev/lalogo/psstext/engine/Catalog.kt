@@ -33,13 +33,22 @@ data class CatalogModel(
 }
 
 @Serializable
-private data class CatalogFile(val version: Int, val models: List<CatalogModel>)
+private data class CatalogFile(val version: Int, val models: List<CatalogModel>, val speaker: CatalogModel? = null)
+
+/** The id of the speaker model pack (docs/DIARIZATION.md section 3). It is not a speech model: the resolver never sees it. */
+const val SPEAKER_PACK_ID = "speaker-separation"
 
 class Catalog(context: Context) {
-    val models: List<CatalogModel> =
-        context.assets.open("catalog.json").use { Json { ignoreUnknownKeys = true }.decodeFromString<CatalogFile>(it.readBytes().decodeToString()).models }
+    private val file: CatalogFile =
+        context.assets.open("catalog.json").use { Json { ignoreUnknownKeys = true }.decodeFromString<CatalogFile>(it.readBytes().decodeToString()) }
 
-    fun get(id: String?): CatalogModel? = models.firstOrNull { it.id == id }
+    /** The speech models. */
+    val models: List<CatalogModel> = file.models
+
+    /** The speaker model pack: two small files for speaker separation. */
+    val speaker: CatalogModel = file.speaker ?: error("catalog.json has no speaker pack")
+
+    fun get(id: String?): CatalogModel? = models.firstOrNull { it.id == id } ?: speaker.takeIf { it.id == id }
 
     val suggested: CatalogModel? get() = models.firstOrNull { it.suggested }
 }
