@@ -196,4 +196,8 @@
     <string name="settings_accent_custom">Color personalizado</string>
     <string name="settings_accent_use">Usar</string>
     <string name="settings_accent_invalid">Seis dígitos hexadecimales, por ejemplo 00796B</string>
+    <string name="settings_notify_text">Texto de la notificación</string>
+    <string name="settings_notify_start">Inicio</string>
+    <string name="settings_notify_full">Texto completo</string>
+    <string name="settings_notify_locked">El bloqueo de la app oculta el texto de las notificaciones</string>
 </resources>

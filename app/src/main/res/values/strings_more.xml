@@ -192,4 +192,8 @@
     <string name="settings_accent_custom">Custom color</string>
     <string name="settings_accent_use">Use</string>
     <string name="settings_accent_invalid">Six hex digits, for example 00796B</string>
+    <string name="settings_notify_text">Notification text</string>
+    <string name="settings_notify_start">Start</string>
+    <string name="settings_notify_full">Full text</string>
+    <string name="settings_notify_locked">App lock hides the text in notifications</string>
 </resources>

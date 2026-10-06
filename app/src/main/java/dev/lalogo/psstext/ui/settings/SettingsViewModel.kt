@@ -14,6 +14,7 @@ import dev.lalogo.psstext.data.AppSettings
 import dev.lalogo.psstext.data.BatteryMode
 import dev.lalogo.psstext.data.ColorStyle
 import dev.lalogo.psstext.data.NoteRepository
+import dev.lalogo.psstext.data.NotifyText
 import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.data.Source
 import dev.lalogo.psstext.data.Sources
@@ -66,11 +67,15 @@ sealed interface SettingsAction {
     data class SetBattery(val mode: BatteryMode) : Pref
     data class SetWifiOnly(val on: Boolean) : Pref
     data class SetAppLock(val on: Boolean) : Pref
-    data class SetTheme(val mode: ThemeMode) : Pref
-    data class SetDynamicColor(val on: Boolean) : Pref
-    data class SetAccent(val argb: Long?) : Pref
-    data class SetColorStyle(val style: ColorStyle) : Pref
-    data class SetAmoled(val on: Boolean) : Pref
+    data class SetNotifyText(val mode: NotifyText) : Pref
+
+    /** Theme mode and colors. */
+    sealed interface Look : Pref
+    data class SetTheme(val mode: ThemeMode) : Look
+    data class SetDynamicColor(val on: Boolean) : Look
+    data class SetAccent(val argb: Long?) : Look
+    data class SetColorStyle(val style: ColorStyle) : Look
+    data class SetAmoled(val on: Boolean) : Look
 
     /** Access, files, and screen events. */
     sealed interface Data : SettingsAction
@@ -131,6 +136,13 @@ class SettingsViewModel(
             is SettingsAction.SetWifiOnly -> settings.setWifiOnly(action.on)
             // The lock needs a biometric or a screen lock on the phone. Turning it off is always possible.
             is SettingsAction.SetAppLock -> if (!action.on || canLock()) settings.setAppLock(action.on)
+            is SettingsAction.SetNotifyText -> settings.setNotifyText(action.mode)
+            is SettingsAction.Look -> look(action)
+        }
+    }
+
+    private suspend fun look(action: SettingsAction.Look) {
+        when (action) {
             is SettingsAction.SetTheme -> settings.setTheme(action.mode)
             is SettingsAction.SetDynamicColor -> settings.setDynamicColor(action.on)
             is SettingsAction.SetAccent -> settings.setAccent(action.argb)

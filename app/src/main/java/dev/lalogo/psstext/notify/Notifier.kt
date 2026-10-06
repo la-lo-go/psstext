@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.lalogo.psstext.MainActivity
 import dev.lalogo.psstext.R
+import dev.lalogo.psstext.data.NotifyText
 import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.data.db.AppDatabase
 import dev.lalogo.psstext.engine.CatalogModel
@@ -47,9 +48,11 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         val item = db.notes().item(noteId) ?: return
         val chat = item.note.chatId?.let { db.chats().get(it) }
         if (chat?.muted == true || !canPost()) return
-        val locked = settings.current().appLock
+        val prefs = settings.current()
+        val locked = prefs.appLock
         val title = chat?.title ?: context.getString(R.string.no_chat)
         val text = item.transcript?.let { it.translation ?: it.text }?.ifBlank { null } ?: context.getString(R.string.no_speech)
+        val shown = if (prefs.notifyText == NotifyText.START) preview(text) else text
         val header = listOfNotNull(title, item.note.sender?.takeIf { chat?.isGroup == true }).joinToString(" · ")
         val public = context.getString(R.string.notify_new_from, title)
         val group = "chat_${chat?.id ?: 0}"
@@ -66,20 +69,48 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         if (locked) {
             builder.setContentText(public)
         } else {
-            builder.setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            builder.setContentText(shown).setStyle(NotificationCompat.BigTextStyle().bigText(shown))
                 .addAction(R.drawable.ic_content_copy, context.getString(R.string.action_copy), copyIntent(noteId))
                 .addAction(R.drawable.ic_share, context.getString(R.string.action_share), shareIntent(noteId, text))
         }
         post(noteId.toInt(), builder.build())
-        post(SUMMARY_BASE + (chat?.id ?: 0).toInt(), summary(group, title))
+        post(SUMMARY_BASE + (chat?.id ?: 0).toInt(), summary(group, title, noteId, locked))
     }
 
     private fun publicVersion(text: String) = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_mic).setContentTitle(text).build()
 
-    private fun summary(group: String, title: String) = NotificationCompat.Builder(context, CHANNEL)
-        .setSmallIcon(R.drawable.ic_mic).setContentTitle(title).setGroup(group).setGroupSummary(true).setAutoCancel(true)
-        .setPublicVersion(publicVersion(context.getString(R.string.notify_new_from, title)))
-        .build()
+    /**
+     * The group of one chat (N17): the title, the count, and one line for each active note, newest first.
+     * The lines come from the database: a notification that was just posted is not in the active list yet. The app lock hides them (N18).
+     */
+    private suspend fun summary(group: String, title: String, latest: Long, locked: Boolean): Notification {
+        val ids = (activeNoteIds(group) + latest).distinct()
+        val builder = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_mic)
+            .setContentTitle(title)
+            .setContentText(context.resources.getQuantityString(R.plurals.notify_group_count, ids.size, ids.size))
+            .setGroup(group)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setAutoCancel(true)
+            .setPublicVersion(publicVersion(context.getString(R.string.notify_new_from, title)))
+        if (!locked) builder.setStyle(inbox(ids))
+        return builder.build()
+    }
+
+    /** The IDs of the notes that have a notification in [group]. The notification ID is the note ID (N10). */
+    private fun activeNoteIds(group: String): List<Long> = context.getSystemService(NotificationManager::class.java).activeNotifications
+        .filter { it.notification.group == group && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+        .map { it.id.toLong() }
+
+    private suspend fun inbox(ids: List<Long>): NotificationCompat.InboxStyle {
+        val style = NotificationCompat.InboxStyle()
+        db.notes().items(ids).sortedByDescending { it.note.receivedAt }.take(MAX_LINES).forEach { item ->
+            val text = item.transcript?.let { it.translation ?: it.text }?.ifBlank { null } ?: return@forEach
+            style.addLine(listOfNotNull(item.note.sender, preview(text)).joinToString(": "))
+        }
+        return style
+    }
 
     private fun copyIntent(noteId: Long) = PendingIntent.getBroadcast(
         context, noteId.toInt(), Intent(context, CopyReceiver::class.java).putExtra(EXTRA_NOTE, noteId), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -112,15 +143,32 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         post(NEEDS_MODEL_BASE + noteId.toInt(), builder.build())
     }
 
-    /** The foreground notification of the queue (docs/ENGINE-FAILURES.md Q14). [done] requests of [total] are done. */
-    fun progress(done: Int, total: Int): Notification = NotificationCompat.Builder(context, CHANNEL_WORK)
-        .setSmallIcon(R.drawable.ic_mic)
-        .setContentTitle(context.getString(R.string.transcribing_progress, done + 1, total))
-        .setOngoing(true)
-        .setOnlyAlertOnce(true)
-        .setSilent(true)
-        .setProgress(total, done, false)
-        .build()
+    /**
+     * The foreground notification of the queue (docs/ENGINE-FAILURES.md Q14). [done] requests of [total] are done.
+     * It names the contact of the note that runs now (N12). The lock screen shows the progress only (N14).
+     */
+    suspend fun progress(done: Int, total: Int, noteId: Long): Notification {
+        val title = context.getString(R.string.transcribing_progress, done + 1, total)
+        val lockScreen = NotificationCompat.Builder(context, CHANNEL_WORK).setSmallIcon(R.drawable.ic_mic).setContentTitle(title).setProgress(total, done, false).build()
+        return NotificationCompat.Builder(context, CHANNEL_WORK)
+            .setSmallIcon(R.drawable.ic_mic)
+            .setContentTitle(title)
+            .setContentText(queueSubject(noteId))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setProgress(total, done, false)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(lockScreen)
+            .build()
+    }
+
+    /** The chat of the running note, with the sender in a group. Null for a note with no chat and for a muted chat (N13). */
+    private suspend fun queueSubject(noteId: Long): String? {
+        val note = db.notes().get(noteId) ?: return null
+        val chat = note.chatId?.let { db.chats().get(it) }?.takeIf { !it.muted } ?: return null
+        return listOfNotNull(chat.title, note.sender?.takeIf { chat.isGroup }).joinToString(" · ")
+    }
 
     @android.annotation.SuppressLint("MissingPermission")
     private fun post(id: Int, notification: Notification) = runCatching { manager.notify(id, notification) }
@@ -133,9 +181,21 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         const val EXTRA_NOTE = "note_id"
         const val EXTRA_CHAT = "chat_id"
         const val EXTRA_MODEL = "model_id"
+        /** Characters of the Start mode (N15). */
+        const val START_CHARS = 100
+        private const val MAX_LINES = 5
         private const val SUMMARY_BASE = 1_000_000
         private const val NEEDS_MODEL_BASE = 2_000_000
     }
+}
+
+/** The start of [text] for the Start mode (N16): a cut at a word, an ellipsis, and no cut of a text that fits. */
+fun preview(text: String, max: Int = Notifier.START_CHARS): String {
+    if (text.length <= max) return text
+    val space = text.lastIndexOf(' ', max)
+    var cut = if (space >= max / 2) space else max
+    if (cut == max && text[cut - 1].isHighSurrogate()) cut--
+    return text.substring(0, cut).trimEnd(' ', ',', ';', ':') + "…"
 }
 
 /** Notification action Copy: writes the transcript to the clipboard. */

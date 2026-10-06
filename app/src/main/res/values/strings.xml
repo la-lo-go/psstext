@@ -25,4 +25,8 @@
     <string name="download_error_sha">The file is damaged. Try again.</string>
     <string name="download_error_length">The file size is wrong.</string>
     <string name="download_error_http">Server error %1$s.</string>
+    <plurals name="notify_group_count">
+        <item quantity="one">%d new transcription</item>
+        <item quantity="other">%d new transcriptions</item>
+    </plurals>
 </resources>

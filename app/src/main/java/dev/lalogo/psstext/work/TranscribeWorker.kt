@@ -58,7 +58,7 @@ class TranscribeWorker(context: Context, params: WorkerParameters) : CoroutineWo
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         val type = if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        return ForegroundInfo(FOREGROUND_ID, notifier.progress(done, total), type)
+        return ForegroundInfo(FOREGROUND_ID, notifier.progress(done, total, inputData.getLong(TranscribeScheduler.KEY_NOTE, -1)), type)
     }
 
     private companion object {

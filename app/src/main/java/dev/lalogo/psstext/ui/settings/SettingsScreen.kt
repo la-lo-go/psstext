@@ -35,14 +35,18 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.BatteryMode
+import dev.lalogo.psstext.data.NotifyText
 import dev.lalogo.psstext.data.Source
 import dev.lalogo.psstext.data.Sources
 import dev.lalogo.psstext.engine.phoneLanguage
 import dev.lalogo.psstext.ui.components.ConfirmDialog
+import dev.lalogo.psstext.ui.components.ChoiceOption
+import dev.lalogo.psstext.ui.components.ConnectedChoice
 import dev.lalogo.psstext.ui.components.PsstextDialog
 import dev.lalogo.psstext.ui.components.PsstextTextButton
 import dev.lalogo.psstext.ui.components.PsstextTonalButton
 import dev.lalogo.psstext.ui.components.Segment
+import dev.lalogo.psstext.ui.components.SegmentedBox
 import dev.lalogo.psstext.ui.components.SegmentedGroup
 import dev.lalogo.psstext.ui.components.SegmentedRow
 import dev.lalogo.psstext.ui.components.SegmentedSwitchRow
@@ -129,8 +133,30 @@ private fun GeneralSection(state: SettingsUiState, onAction: (SettingsAction) ->
                     enabled = state.canLock || s.appLock,
                 ) { on -> onAction(SettingsAction.SetAppLock(on)) }
             },
+            { NotifyTextRow(it, s.notifyText, s.appLock, onAction) },
         ),
     )
+}
+
+/** Full text or the start of it. With the app lock on, no notification shows the text, so the choice has no effect: it is off. */
+@Composable
+private fun NotifyTextRow(segment: Segment, mode: NotifyText, locked: Boolean, onAction: (SettingsAction) -> Unit) {
+    val options = listOf(
+        ChoiceOption(NotifyText.START, stringResource(R.string.settings_notify_start), null, "notify_text_START"),
+        ChoiceOption(NotifyText.FULL, stringResource(R.string.settings_notify_full), null, "notify_text_FULL"),
+    )
+    SegmentedBox(segment) {
+        Text(stringResource(R.string.settings_notify_text), Modifier.padding(horizontal = 16.dp).padding(bottom = if (locked) 2.dp else 12.dp), style = MaterialTheme.typography.bodyLarge)
+        if (locked) {
+            Text(
+                stringResource(R.string.settings_notify_locked),
+                Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        ConnectedChoice(options, mode, { onAction(SettingsAction.SetNotifyText(it)) }, Modifier.padding(horizontal = 16.dp), enabled = !locked)
+    }
 }
 
 @Composable

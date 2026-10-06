@@ -212,7 +212,7 @@ fun SegmentedCard(segment: Segment, modifier: Modifier = Modifier, color: Color 
 }
 
 /** One option of a [ConnectedChoice]. */
-class ChoiceOption<T>(val value: T, val label: String, @param:DrawableRes val icon: Int, val tag: String)
+class ChoiceOption<T>(val value: T, val label: String, @param:DrawableRes val icon: Int?, val tag: String)
 
 /**
  * Single choice as a connected button group: the checked button turns round and filled, the others keep inner
@@ -220,7 +220,7 @@ class ChoiceOption<T>(val value: T, val label: String, @param:DrawableRes val ic
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun <T> ConnectedChoice(options: List<ChoiceOption<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+fun <T> ConnectedChoice(options: List<ChoiceOption<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
         options.forEachIndexed { i, option ->
             val shapes = when (i) {
@@ -232,10 +232,11 @@ fun <T> ConnectedChoice(options: List<ChoiceOption<T>>, selected: T, onSelect: (
                 checked = option.value == selected,
                 onCheckedChange = { onSelect(option.value) },
                 modifier = Modifier.weight(1f).semantics { role = Role.RadioButton }.testTag(option.tag),
+                enabled = enabled,
                 shapes = shapes,
             ) {
-                Icon(painterResource(option.icon), null, Modifier.size(ToggleButtonDefaults.IconSize))
-                Text(option.label, Modifier.padding(start = ToggleButtonDefaults.IconSpacing), maxLines = 1)
+                option.icon?.let { Icon(painterResource(it), null, Modifier.size(ToggleButtonDefaults.IconSize)) }
+                Text(option.label, Modifier.padding(start = if (option.icon == null) 0.dp else ToggleButtonDefaults.IconSpacing), maxLines = 1)
             }
         }
     }

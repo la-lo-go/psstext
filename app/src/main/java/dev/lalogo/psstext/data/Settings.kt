@@ -15,6 +15,9 @@ enum class BatteryMode { NOW, NOT_LOW, CHARGING }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** How much of the transcript a notification shows. Copy and Share always use the full text (docs/NOTIFY-FAILURES.md N15). */
+enum class NotifyText { START, FULL }
+
 /** Palette styles of the color generator. Used only when [Appearance.dynamicColor] is off. */
 enum class ColorStyle { TONAL_SPOT, VIBRANT, EXPRESSIVE, RAINBOW, FRUIT_SALAD, CONTENT, FIDELITY, NEUTRAL, MONOCHROME }
 
@@ -38,6 +41,7 @@ data class AppSettings(
     val batteryMode: BatteryMode = BatteryMode.NOT_LOW,
     val wifiOnly: Boolean = true,
     val appLock: Boolean = false,
+    val notifyText: NotifyText = NotifyText.FULL,
     val appearance: Appearance = Appearance(),
     val grants: Map<String, SourceGrant> = emptyMap(),
 )
@@ -55,6 +59,7 @@ class SettingsRepository(private val context: Context) {
         val battery = stringPreferencesKey("battery_mode")
         val wifiOnly = booleanPreferencesKey("wifi_only")
         val appLock = booleanPreferencesKey("app_lock")
+        val notifyText = stringPreferencesKey("notify_text")
         val theme = stringPreferencesKey("theme")
         val dynamicColor = booleanPreferencesKey("dynamic_color")
         val accent = longPreferencesKey("accent")
@@ -76,6 +81,7 @@ class SettingsRepository(private val context: Context) {
         batteryMode = p[Keys.battery]?.let { runCatching { BatteryMode.valueOf(it) }.getOrNull() } ?: BatteryMode.NOT_LOW,
         wifiOnly = p[Keys.wifiOnly] ?: true,
         appLock = p[Keys.appLock] ?: false,
+        notifyText = p[Keys.notifyText]?.let { runCatching { NotifyText.valueOf(it) }.getOrNull() } ?: NotifyText.FULL,
         appearance = readAppearance(p),
         grants = Sources.all.mapNotNull { s -> p[Keys.grantUri(s.id)]?.let { s.id to SourceGrant(it, p[Keys.grantSince(s.id)] ?: 0L) } }.toMap(),
     )
@@ -95,6 +101,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setBatteryMode(mode: BatteryMode) = context.store.edit { it[Keys.battery] = mode.name }
     suspend fun setWifiOnly(on: Boolean) = context.store.edit { it[Keys.wifiOnly] = on }
     suspend fun setAppLock(on: Boolean) = context.store.edit { it[Keys.appLock] = on }
+    suspend fun setNotifyText(mode: NotifyText) = context.store.edit { it[Keys.notifyText] = mode.name }
     suspend fun setTheme(mode: ThemeMode) = context.store.edit { it[Keys.theme] = mode.name }
     suspend fun setDynamicColor(on: Boolean) = context.store.edit { it[Keys.dynamicColor] = on }
     suspend fun setAccent(argb: Long?) = context.store.edit { p -> argb?.let { p[Keys.accent] = it } ?: p.remove(Keys.accent) }

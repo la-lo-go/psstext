@@ -1,6 +1,6 @@
 # Notification failures
 
-Scope: `notify/Notifier.kt`, `notify/CopyReceiver`. Plan: `docs/PLAN.md` section 6.8. E2E-NOTIFY checks the items with an ID.
+Scope: `notify/Notifier.kt`, `notify/CopyReceiver`, and the queue notification of `work/TranscribeWorker.kt`. Plan: `docs/PLAN.md` section 6.8. E2E-NOTIFY checks the items with an ID.
 
 | ID | Failure | Required behavior |
 |---|---|---|
@@ -15,3 +15,12 @@ Scope: `notify/Notifier.kt`, `notify/CopyReceiver`. Plan: `docs/PLAN.md` section
 | N9 | Tap on a notification for a note in the Trash or a deleted note. | Open the app on Home. |
 | N10 | `PendingIntent` request codes collide. | Request code = note ID. Notification ID = note ID. Summary ID = 1 000 000 + chat ID. |
 | N11 | No model for the language. | A separate notification with the action "Download <model>". The action enqueues the download with the Wi-Fi rule. |
+| N12 | The queue notification does not say whose voice note runs now. | The queue notification (channel "queue") shows the chat of the running note under the progress title, and the sender in a group ("Chat · Sender"). Each request of the queue updates it, so the name changes with the note. |
+| N13 | The queue notification names a contact that the user muted, or a note with no chat. | Show no name for a muted chat (N8) and no name for a note with no chat. |
+| N14 | The queue notification shows a name on the lock screen. | `VISIBILITY_PRIVATE` with a public version that has the progress and no name. |
+| N15 | The user wants a short notification. | Setting "Notification text": Full (default) or Start. Start shows the first 100 characters. Copy and Share use the full text in both modes. The app lock (N5) wins over both: no text at all. |
+| N16 | The cut of the Start mode splits a word or a surrogate pair. | Cut at the last space within the limit when it is in the second half of the limit. Else cut at the limit, one position earlier when the cut would split a surrogate pair. Add an ellipsis. Remove spaces and `,;:` before it. A text within the limit stays as it is, with no ellipsis. |
+| N17 | One contact posts many notes. | One group for each chat (N3). The group summary has the chat title, the count ("3 new transcriptions"), and one line for each active note, newest first, at most 5 lines: "Sender: start of text". The lines come from the database, not from the active notifications, because a notification that was just posted is not in the list yet. |
+| N18 | The app lock is on. | The summary has the count and no lines (N5). |
+| N19 | The summary alerts as well as the notes. | Group alert behavior is "children". The channel is silent in any case (N3). |
+

@@ -24,4 +24,8 @@
     <string name="download_error_sha">El archivo está dañado. Inténtalo de nuevo.</string>
     <string name="download_error_length">El tamaño del archivo es incorrecto.</string>
     <string name="download_error_http">Error del servidor %1$s.</string>
+    <plurals name="notify_group_count">
+        <item quantity="one">%d transcripción nueva</item>
+        <item quantity="other">%d transcripciones nuevas</item>
+    </plurals>
 </resources>
