@@ -13,16 +13,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,12 +45,16 @@ import dev.lalogo.psstext.data.Source
 import dev.lalogo.psstext.data.Sources
 import dev.lalogo.psstext.data.ThemeMode
 import dev.lalogo.psstext.engine.phoneLanguage
+import dev.lalogo.psstext.ui.components.ConfirmDialog
+import dev.lalogo.psstext.ui.components.PsstextDialog
+import dev.lalogo.psstext.ui.components.PsstextTextButton
+import dev.lalogo.psstext.ui.components.PsstextTonalButton
 import dev.lalogo.psstext.ui.nav.AppDestination
 import dev.lalogo.psstext.ui.onboarding.Access
 import org.koin.compose.viewmodel.koinViewModel
 import java.time.LocalDate
 
-private enum class SettingsDialog { MODEL, LANGUAGE, TARGET, BATTERY, THEME, RESTORE }
+private enum class SettingsDialog { MODEL, LANGUAGE, TARGET, BATTERY, THEME, RESTORE, DELETE_ALL }
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
@@ -176,11 +179,11 @@ private fun FolderRow(source: Source, granted: Boolean, onPick: () -> Unit, onRe
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (granted) {
-                    TextButton(onClick = onRemove, modifier = Modifier.testTag("settings_folder_remove_${source.id}")) {
+                    PsstextTextButton(onClick = onRemove, modifier = Modifier.testTag("settings_folder_remove_${source.id}")) {
                         Text(stringResource(R.string.settings_folder_remove))
                     }
                 }
-                TextButton(onClick = onPick, modifier = Modifier.testTag("settings_folder_${source.id}")) {
+                PsstextTonalButton(onClick = onPick, modifier = Modifier.testTag("settings_folder_${source.id}")) {
                     Text(stringResource(if (granted) R.string.settings_folder_change else R.string.settings_folder_grant))
                 }
             }
@@ -207,6 +210,21 @@ private fun DataSection(state: SettingsUiState, onAction: (SettingsAction) -> Un
     SettingRow(stringResource(R.string.settings_restore), stringResource(R.string.settings_restore_body), "settings_restore", enabled = !state.busy) {
         open(SettingsDialog.RESTORE)
     }
+    DangerRow(stringResource(R.string.settings_delete_all), stringResource(R.string.settings_delete_all_body), "settings_delete_all", enabled = !state.busy) {
+        open(SettingsDialog.DELETE_ALL)
+    }
+}
+
+@Composable
+private fun DangerRow(title: String, value: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
+    val error = MaterialTheme.colorScheme.error
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(value) },
+        leadingContent = { Icon(painterResource(R.drawable.ic_delete_forever), null) },
+        colors = ListItemDefaults.colors(headlineColor = error, leadingIconColor = error),
+        modifier = Modifier.clickable(enabled = enabled, onClick = onClick).testTag(tag),
+    )
 }
 
 @Composable
@@ -231,6 +249,16 @@ private fun SettingsDialogs(dialog: SettingsDialog, state: SettingsUiState, onAc
             stringResource(R.string.settings_theme), ThemeMode.entries.map { it to stringResource(it.label()) }, s.theme, "theme_", close,
         ) { onAction(SettingsAction.SetTheme(it)) }
         SettingsDialog.RESTORE -> RestoreDialog(onAction, close)
+        SettingsDialog.DELETE_ALL -> ConfirmDialog(
+            title = stringResource(R.string.settings_delete_all_confirm_title),
+            text = stringResource(R.string.settings_delete_all_confirm_body),
+            confirmLabel = stringResource(R.string.settings_delete_all_confirm),
+            confirmTag = "confirm_delete_all",
+            onConfirm = { onAction(SettingsAction.DeleteAll); close() },
+            onDismiss = close,
+            icon = R.drawable.ic_delete_forever,
+            destructive = true,
+        )
     }
 }
 
@@ -244,28 +272,26 @@ private fun <T> ChoiceDialog(
     onDismiss: () -> Unit,
     onSelect: (T) -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = DialogTags,
-        title = { Text(title) },
-        text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                options.forEach { (value, label) ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                            .selectable(selected = value == selected, role = Role.RadioButton, onClick = { onSelect(value); onDismiss() })
-                            .testTag(tagPrefix + (value?.toString() ?: "auto"))
-                            .padding(vertical = 8.dp),
-                    ) {
-                        RadioButton(selected = value == selected, onClick = null)
-                        Text(label, modifier = Modifier.padding(start = 12.dp))
-                    }
+    PsstextDialog(
+        onDismiss = onDismiss,
+        title = title,
+        confirmButton = { PsstextTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    ) {
+        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            options.forEach { (value, label) ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                        .selectable(selected = value == selected, role = Role.RadioButton, onClick = { onSelect(value); onDismiss() })
+                        .testTag(tagPrefix + (value?.toString() ?: "auto"))
+                        .padding(vertical = 8.dp),
+                ) {
+                    RadioButton(selected = value == selected, onClick = null)
+                    Text(label, modifier = Modifier.padding(start = 12.dp))
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+        }
+    }
 }
 
 /** docs/BACKUP-FAILURES.md B20: confirm first, then pick the file. */
@@ -275,17 +301,15 @@ private fun RestoreDialog(onAction: (SettingsAction) -> Unit, close: () -> Unit)
         uri?.let { onAction(SettingsAction.Restore(it)) }
         close()
     }
-    AlertDialog(
-        onDismissRequest = close,
-        modifier = DialogTags,
-        title = { Text(stringResource(R.string.settings_restore_confirm_title)) },
-        text = { Text(stringResource(R.string.settings_restore_confirm_body)) },
-        confirmButton = {
-            TextButton(onClick = { picker.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }, modifier = Modifier.testTag("confirm_restore")) {
-                Text(stringResource(R.string.settings_restore_confirm))
-            }
-        },
-        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } },
+    ConfirmDialog(
+        title = stringResource(R.string.settings_restore_confirm_title),
+        text = stringResource(R.string.settings_restore_confirm_body),
+        confirmLabel = stringResource(R.string.settings_restore_confirm),
+        confirmTag = "confirm_restore",
+        onConfirm = { picker.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
+        onDismiss = close,
+        icon = R.drawable.ic_warning,
+        destructive = true,
     )
 }
 
@@ -311,6 +335,7 @@ private fun SettingsMessage.text(): Int = when (this) {
     SettingsMessage.EXPORTED -> R.string.backup_exported
     SettingsMessage.BACKED_UP -> R.string.backup_done
     SettingsMessage.RESTORED -> R.string.backup_restored
+    SettingsMessage.DELETED_ALL -> R.string.settings_deleted_all
     SettingsMessage.WRITE_FAILED -> R.string.backup_write_failed
     SettingsMessage.FOLDER_REFUSED -> R.string.settings_folder_refused
     SettingsMessage.RESTORE_FORMAT -> R.string.backup_error_format

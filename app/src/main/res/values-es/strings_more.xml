@@ -177,4 +177,10 @@
         <item quantity="other">Psstext borra %1$d notas para siempre. No se puede deshacer.</item>
     </plurals>
     <string name="trash_confirm">Borrar para siempre</string>
+    <string name="settings_delete_all">Borrar todos los chats</string>
+    <string name="settings_delete_all_body">Borra todos los chats, notas, transcripciones y etiquetas. Los modelos y los ajustes se quedan.</string>
+    <string name="settings_delete_all_confirm_title">¿Borrar todos los chats?</string>
+    <string name="settings_delete_all_confirm_body">Psstext borra todos los chats, notas, transcripciones y etiquetas de este teléfono. Los audios de WhatsApp se quedan. No se puede deshacer.</string>
+    <string name="settings_delete_all_confirm">Borrar todo</string>
+    <string name="settings_deleted_all">Se han borrado todos los chats</string>
 </resources>

@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -41,7 +42,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -199,6 +199,9 @@ fun decodeWords(json: String?): List<TimedWord>? =
 fun currentWord(words: List<TimedWord>, positionMs: Long): Int =
     if (positionMs <= 0) -1 else words.indexOfLast { (it.s * MS_PER_S).toLong() <= positionMs }
 
+/** Start offset of each word in the text of [WordText]: each word is trimmed and ends with one space. */
+fun wordStarts(words: List<TimedWord>): List<Int> = words.runningFold(0) { at, w -> at + w.w.trim().length + 1 }.dropLast(1)
+
 /** The transcript as words. The current word and the hits of [find] are highlighted. A tap on a word plays from it. */
 @Composable
 fun WordText(
@@ -206,7 +209,6 @@ fun WordText(
     positionMs: Long,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    maxLines: Int = Int.MAX_VALUE,
     find: ParsedQuery? = null,
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
@@ -215,7 +217,7 @@ fun WordText(
     val current = currentWord(words, positionMs)
     // One plain text and one tap handler. A link for each word made Compose build a path for each word on every frame,
     // and long chats stopped the main thread (ANR on a Galaxy S24 Ultra).
-    val starts = remember(words) { words.runningFold(0) { at, w -> at + w.w.trim().length + 1 }.dropLast(1) }
+    val starts = remember(words) { wordStarts(words) }
     val text = remember(words, current, style, find) {
         buildAnnotatedString {
             words.forEachIndexed { i, w ->
@@ -236,8 +238,6 @@ fun WordText(
             }
         },
         style = MaterialTheme.typography.bodyLarge,
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
         onTextLayout = { layout = it; onTextLayout(it) },
     )
 }
@@ -245,8 +245,8 @@ fun WordText(
 private const val MS_PER_S = 1000f
 
 /**
- * Compact row: play, time and [trailing] (the expand button of the transcript). A thin seek bar shows under it only
- * while the note is active, for notes with or without word times (docs/PLAN.md 10).
+ * Compact row: play, time and [trailing] (the time of the note). A thin seek bar shows above it only while the note is
+ * active, for notes with or without word times (docs/PLAN.md 10).
  */
 @Composable
 fun PlayerBar(note: VoiceNote, player: ChatPlayer, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
@@ -254,8 +254,11 @@ fun PlayerBar(note: VoiceNote, player: ChatPlayer, modifier: Modifier = Modifier
     val playing = player.isPlaying(note.id)
     val position by rememberPosition(player, note.id)
     Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { player.toggle(note) }, enabled = !missing, modifier = Modifier.size(40.dp).testTag("play_${note.id}")) {
+        AnimatedVisibility(!missing && player.isActive(note.id), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            SeekBar(note, player, position)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalIconButton(onClick = { player.toggle(note) }, enabled = !missing, modifier = Modifier.size(40.dp).testTag("play_${note.id}")) {
                 Icon(
                     painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow),
                     stringResource(if (playing) R.string.chat_pause else R.string.chat_play),
@@ -268,9 +271,6 @@ fun PlayerBar(note: VoiceNote, player: ChatPlayer, modifier: Modifier = Modifier
             }
             Spacer(Modifier.weight(1f))
             trailing()
-        }
-        AnimatedVisibility(!missing && player.isActive(note.id), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            SeekBar(note, player, position)
         }
     }
 }

@@ -9,9 +9,9 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -31,11 +33,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,10 +58,8 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,13 +70,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -97,10 +111,12 @@ import dev.lalogo.psstext.engine.TimedWord
 import dev.lalogo.psstext.search.ParsedQuery
 import dev.lalogo.psstext.search.SearchEngine
 import dev.lalogo.psstext.search.TextTerm
+import dev.lalogo.psstext.ui.components.ActionSheet
 import dev.lalogo.psstext.ui.components.ChatAvatar
 import dev.lalogo.psstext.ui.components.EmptyState
 import dev.lalogo.psstext.ui.components.NoteStatusChip
 import dev.lalogo.psstext.ui.components.PsstextSnackbarHost
+import dev.lalogo.psstext.ui.components.SheetAction
 import dev.lalogo.psstext.ui.components.WavyProgress
 import dev.lalogo.psstext.ui.components.highlightStyle
 import dev.lalogo.psstext.ui.components.highlighted
@@ -111,6 +127,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToInt
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -369,7 +386,7 @@ private fun ChatBar(state: ChatUiState, chatId: Long?, showBack: Boolean, onBack
             BarAction("chat_search", R.string.chat_search, R.drawable.ic_search) { onAction(ChatAction.SEARCH) }
             Box {
                 BarAction("chat_menu", R.string.chat_more, R.drawable.ic_more_vert) { open = true }
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.windowTestTags()) {
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.windowTestTags(), shape = RoundedCornerShape(16.dp)) {
                     if (state.notes.isNotEmpty()) MenuItem("chat_select_all", R.string.chat_select_all, R.drawable.ic_done_all) { pick(ChatAction.SELECT_ALL) }
                     MenuItem("chat_menu_search", R.string.chat_search, R.drawable.ic_search) { pick(ChatAction.SEARCH) }
                     if (state.chat != null) {
@@ -457,29 +474,39 @@ private fun NoteDialogs(kind: DialogKind, item: NoteItem, state: ChatUiState, vm
 
 /**
  * A long press selects the note. In the selection mode a tap toggles it. The Initial pass sees the touch before the word
- * links, the buttons and the text of the bubble, and the consumed events stop them, so a selection gesture does not also seek or play.
+ * text, the buttons and the seek bar. The gesture consumes the up of a selection tap and every event after a long press,
+ * so these children cancel their own tap: a selection gesture does not also play or seek.
+ * The key is constant: a restart when the selection starts dropped the rest of the long press, and the play button got its up.
  */
-private fun Modifier.selectGestures(selecting: Boolean, onToggle: () -> Unit) = pointerInput(selecting) {
+private fun Modifier.selectGestures(selecting: () -> Boolean, onToggle: () -> Unit) = pointerInput(Unit) {
     awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        if (selecting) {
-            waitForUpOrCancellation(PointerEventPass.Initial)?.let {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (selecting()) {
+            awaitStillUp(down)?.let {
                 it.consume()
                 onToggle()
             }
             return@awaitEachGesture
         }
-        var held = true
-        withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-            waitForUpOrCancellation(PointerEventPass.Initial)
-            held = false
+        val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            awaitStillUp(down)
+            true
         }
-        if (!held) return@awaitEachGesture
+        if (ended == true) return@awaitEachGesture
         onToggle()
         do {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             event.changes.forEach { it.consume() }
         } while (event.changes.any { it.pressed })
+    }
+}
+
+/** The up of a touch that stayed still. Null when the touch moved past the touch slop: that is a scroll of the list. */
+private suspend fun AwaitPointerEventScope.awaitStillUp(down: PointerInputChange): PointerInputChange? {
+    while (true) {
+        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: return null
+        if (!change.pressed) return change
+        if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) return null
     }
 }
 
@@ -492,7 +519,7 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val selected = note.id in host.selected
-    val fold = rememberFold("note_expand_${note.id}")
+    val selecting by rememberUpdatedState(host.selecting)
     val toggle by rememberUpdatedState {
         if (!host.selecting) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         host.toggleSelect(note.id)
@@ -511,7 +538,7 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
     }
     Box(Modifier.fillMaxWidth()) {
         Surface(
-            modifier = Modifier.widthIn(max = 560.dp).testTag("note_${note.id}").then(a11y).selectGestures(host.selecting) { toggle() },
+            modifier = Modifier.widthIn(max = 560.dp).testTag("note_${note.id}").then(a11y).selectGestures({ selecting }) { toggle() },
             shape = MaterialTheme.shapes.medium,
             color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
@@ -521,7 +548,7 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
                 if (note.attribution == Attribution.UNCONFIRMED) ConfirmBanner(note.id, state.chat?.title ?: stringResource(R.string.no_chat), host)
                 StatusAction(note, state, host)
                 Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    NoteText(item, words, host.player, fold, host.find)
+                    NoteText(item, words, host.player, host.find)
                     if (note.id in state.summarizing) Summarizing(note.id)
                     t?.summary?.let { Summary(note.id, it, host.find) }
                     if (note.usedFallbackModel && t != null) {
@@ -533,7 +560,7 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
                         }
                     }
                 }
-                PlayerBar(note, host.player) { FoldButton(fold) }
+                PlayerBar(note, host.player) { TimeChip(note) }
             }
         }
     }
@@ -542,13 +569,10 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
 @Composable
 private fun NoteHeader(item: NoteItem, isGroup: Boolean, host: NoteHost, canSummarize: Boolean) {
     val note = item.note
-    val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
             if (isGroup && note.sender != null) Text(note.sender, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val time = DateUtils.formatDateTime(context, note.receivedAt, DateUtils.FORMAT_SHOW_TIME)
-                Text(time, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // The text shows that a note is done, so only the other states need a chip.
                 if (note.status != NoteStatus.DONE) NoteStatusChip(note.status, Modifier.testTag("note_status_${note.id}"))
                 if (note.favorite) Icon(painterResource(R.drawable.ic_star_filled), stringResource(R.string.chat_favorite), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
@@ -564,32 +588,42 @@ private fun NoteHeader(item: NoteItem, isGroup: Boolean, host: NoteHost, canSumm
 
 @Composable
 private fun NoteMenu(item: NoteItem, host: NoteHost, canSummarize: Boolean) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    IconButton(onClick = { open = true }, modifier = Modifier.testTag("note_menu_${item.note.id}")) { Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.chat_note_actions)) }
+    if (open) ActionSheet(null, noteActions(context, item, host, canSummarize), onDismiss = { open = false })
+}
+
+private fun noteActions(context: Context, item: NoteItem, host: NoteHost, canSummarize: Boolean): List<SheetAction> {
     val note = item.note
     val t = item.transcript
     val text = t?.let { it.translation ?: it.text }
-    val context = LocalContext.current
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.testTag("note_menu_${note.id}")) { Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.chat_note_actions)) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.windowTestTags()) {
-            val pick: (() -> Unit) -> Unit = { action ->
-                open = false
-                action()
-            }
-            if (text != null) {
-                MenuItem("action_copy", R.string.chat_action_copy, R.drawable.ic_content_copy) { pick { copy(context, text) } }
-                MenuItem("action_share", R.string.chat_action_share, R.drawable.ic_share) { pick { share(context, text) } }
-            }
-            val favorite = if (note.favorite) R.string.chat_action_unfavorite else R.string.chat_action_favorite
-            MenuItem("action_favorite", favorite, if (note.favorite) R.drawable.ic_star_filled else R.drawable.ic_star) { pick { host.vm.setFavorite(note.id, !note.favorite) } }
-            MenuItem("action_tags", R.string.chat_action_tags, R.drawable.ic_label) { pick { host.dialog(DialogKind.TAGS, note.id) } }
-            if (canSummarize) MenuItem("action_summarize", R.string.chat_action_summarize, R.drawable.ic_auto_awesome) { pick { host.summarize(note.id) } }
-            if (t != null) MenuItem("action_edit", R.string.chat_action_edit, R.drawable.ic_edit) { pick { host.dialog(DialogKind.EDIT, note.id) } }
-            if (t?.previousText != null) MenuItem("action_undo_edit", R.string.chat_action_undo_edit, R.drawable.ic_undo) { pick { host.vm.undoEdit(note.id) } }
-            MenuItem("action_retranscribe", R.string.chat_action_retranscribe, R.drawable.ic_refresh) { pick { host.dialog(DialogKind.RETRANSCRIBE, note.id) } }
-            MenuItem("action_move", R.string.chat_action_move, R.drawable.ic_drive_file_move) { pick { host.dialog(DialogKind.MOVE, note.id) } }
-            MenuItem("action_delete", R.string.chat_action_delete, R.drawable.ic_delete) { pick { host.delete(note.id) } }
-        }
+    fun action(tag: String, @StringRes label: Int, @DrawableRes icon: Int, run: () -> Unit) = SheetAction(tag, context.getString(label), icon, onClick = run)
+    val favorite = if (note.favorite) {
+        action("action_favorite", R.string.chat_action_unfavorite, R.drawable.ic_star_filled) { host.vm.setFavorite(note.id, false) }
+    } else {
+        action("action_favorite", R.string.chat_action_favorite, R.drawable.ic_star) { host.vm.setFavorite(note.id, true) }
+    }
+    return listOfNotNull(
+        text?.let { action("action_copy", R.string.chat_action_copy, R.drawable.ic_content_copy) { copy(context, it) } },
+        text?.let { action("action_share", R.string.chat_action_share, R.drawable.ic_share) { share(context, it) } },
+        favorite,
+        action("action_tags", R.string.chat_action_tags, R.drawable.ic_label) { host.dialog(DialogKind.TAGS, note.id) },
+        action("action_summarize", R.string.chat_action_summarize, R.drawable.ic_auto_awesome) { host.summarize(note.id) }.takeIf { canSummarize },
+        t?.let { action("action_edit", R.string.chat_action_edit, R.drawable.ic_edit) { host.dialog(DialogKind.EDIT, note.id) } },
+        t?.previousText?.let { action("action_undo_edit", R.string.chat_action_undo_edit, R.drawable.ic_undo) { host.vm.undoEdit(note.id) } },
+        action("action_retranscribe", R.string.chat_action_retranscribe, R.drawable.ic_refresh) { host.dialog(DialogKind.RETRANSCRIBE, note.id) },
+        action("action_move", R.string.chat_action_move, R.drawable.ic_drive_file_move) { host.dialog(DialogKind.MOVE, note.id) },
+        SheetAction("action_delete", context.getString(R.string.chat_action_delete), R.drawable.ic_delete, destructive = true) { host.delete(note.id) },
+    )
+}
+
+/** Time of the note at the bottom end of the bubble, like the time of a chat message. */
+@Composable
+private fun TimeChip(note: VoiceNote) {
+    val time = DateUtils.formatDateTime(LocalContext.current, note.receivedAt, DateUtils.FORMAT_SHOW_TIME)
+    Surface(Modifier.padding(end = 8.dp).testTag("note_time_${note.id}"), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Text(time, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -666,20 +700,23 @@ private fun found(text: String, find: ParsedQuery?): AnnotatedString {
  * A search unfolds the texts, so a hit is never in the hidden part.
  */
 @Composable
-private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer, fold: Fold, find: ParsedQuery?) {
+private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer, find: ParsedQuery?) {
     val t = item.transcript ?: return
     val note = item.note
     val id = note.id
     val bodyLarge = MaterialTheme.typography.bodyLarge
     val searching = find != null
     val original = @Composable {
-        Collapsible(fold, expandOn = words != null && player.isPlaying(id), force = searching) { lines, onLayout ->
+        val starts = remember(words) { words?.let(::wordStarts) }
+        // Changes once for each word, not at each tick of the player.
+        val focus by remember(words, player, id) { derivedStateOf { words?.let { starts?.getOrNull(currentWord(it, player.positionOf(id))) } ?: -1 } }
+        Collapsible("note_expand_$id", force = searching, focus = focus) { onLayout ->
             val tag = Modifier.testTag("note_text_$id")
             if (words != null) {
                 val position by rememberPosition(player, id)
-                WordText(words, position, { player.seekTo(note, it, play = true) }, tag, lines, find, onLayout)
+                WordText(words, position, { player.seekTo(note, it, play = true) }, tag, find, onLayout)
             } else {
-                Text(found(t.text, find), tag, style = bodyLarge, maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = onLayout)
+                Text(found(t.text, find), tag, style = bodyLarge, onTextLayout = onLayout)
             }
         }
     }
@@ -689,12 +726,8 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer
         return
     }
     var open by rememberSaveable(id) { mutableStateOf(false) }
-    val translationFold = rememberFold("translation_expand_$id")
-    Column {
-        Collapsible(translationFold, force = searching) { lines, onLayout ->
-            Text(found(translation, find), Modifier.testTag("note_translation_$id"), style = bodyLarge, maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = onLayout)
-        }
-        FoldButton(translationFold, Modifier.align(Alignment.End))
+    Collapsible("translation_expand_$id", force = searching) { onLayout ->
+        Text(found(translation, find), Modifier.testTag("note_translation_$id"), style = bodyLarge, onTextLayout = onLayout)
     }
     TextButton(onClick = { open = !open }, modifier = Modifier.testTag("note_original_$id")) {
         Icon(painterResource(R.drawable.ic_translate), null, Modifier.size(18.dp))
@@ -712,46 +745,68 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer
 }
 
 /**
- * Fold state of one text. The button can live away from the text (the original's button is in the player row), so the
- * text reports whether it is cut and whether it is on screen: a hidden original must not show a button.
+ * Text that shows at most [COLLAPSED_LINES] lines when it is closed. The closed text is a fixed viewport over the full
+ * layout: the last line fades out under the expand button, so the cut is clear. [focus] is the character offset of the
+ * word that plays: the viewport scrolls to its line, so the text does not open while the note plays. [force] opens the
+ * text and removes the button. The text is plain (no SelectionContainer), because a long press on the bubble selects the note.
  */
-@Stable
-private class Fold(val tag: String, openState: MutableState<Boolean>) {
-    var open by openState
-    var cut by mutableStateOf(false)
-    var shown by mutableStateOf(false)
-    val canToggle get() = shown && (open || cut)
+@Composable
+private fun Collapsible(tag: String, force: Boolean = false, focus: Int = -1, text: @Composable ((TextLayoutResult) -> Unit) -> Unit) {
+    var open by rememberSaveable(tag) { mutableStateOf(false) }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val scroll = rememberScrollState()
+    val cut = !force && (layout?.lineCount ?: 0) > COLLAPSED_LINES
+    val folded = cut && !open
+    val line = layout?.takeIf { focus in 0..it.layoutInput.text.length }?.getLineForOffset(focus) ?: -1
+    LaunchedEffect(folded, line) { layout?.takeIf { folded }?.let { scroll.follow(it, line) } }
+    val density = LocalDensity.current
+    val button = 32.dp
+    // The open text keeps the button on its last line when that line leaves room, else the button goes under the text.
+    val roomAtEnd = layout?.let { it.getLineRight(it.lineCount - 1) + with(density) { button.toPx() } < it.size.width } == true
+    val viewport = layout?.takeIf { folded }?.let { l ->
+        Modifier.height(with(density) { l.getLineBottom(COLLAPSED_LINES - 1).toDp() })
+            .fadeLastLine(l, scroll)
+            .verticalScroll(scroll, enabled = false)
+    } ?: when {
+        // Before the first layout the line count is not known: the estimate stops a jump from the full height.
+        layout == null && !force && !open -> Modifier.heightIn(max = with(density) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() } * COLLAPSED_LINES).clipToBounds()
+        else -> Modifier.padding(bottom = if (cut && !roomAtEnd) button else 0.dp)
+    }
+    Box {
+        Box(viewport) { text { layout = it } }
+        if (cut) {
+            FilledTonalIconButton(onClick = { open = !open }, modifier = Modifier.align(Alignment.BottomEnd).size(button).testTag(tag)) {
+                Icon(
+                    painterResource(if (open) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
+                    stringResource(if (open) R.string.chat_collapse else R.string.chat_expand),
+                    Modifier.size(20.dp),
+                )
+            }
+        }
+    }
 }
 
-@Composable
-private fun rememberFold(tag: String): Fold {
-    val open = rememberSaveable(tag) { mutableStateOf(false) }
-    return remember(tag) { Fold(tag, open) }
-}
+/** Fades the last visible line to transparent. At the end of the text nothing is cut, so nothing fades. */
+private fun Modifier.fadeLastLine(layout: TextLayoutResult, scroll: ScrollState) =
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        if (scroll.canScrollForward) {
+            val fade = layout.getLineBottom(COLLAPSED_LINES - 1) - layout.getLineTop(COLLAPSED_LINES - 1)
+            drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - fade, endY = size.height), blendMode = BlendMode.DstIn)
+        }
+    }
 
 /**
- * Text of at most [COLLAPSED_LINES] lines. [expandOn] opens it: while the note plays, the highlighted word must stay
- * visible. The text is plain (no SelectionContainer), because a long press on the bubble selects the note.
+ * Keeps [line] in the clear part of the viewport: when it goes above the top or into the faded last line, it becomes the
+ * second visible line. Line -1 (no word plays) goes back to the top.
  */
-@Composable
-private fun Collapsible(fold: Fold, expandOn: Boolean = false, force: Boolean = false, text:@Composable (Int, (TextLayoutResult) -> Unit) -> Unit) {
-    LaunchedEffect(expandOn) { if (expandOn) fold.open = true }
-    DisposableEffect(fold) {
-        fold.shown = true
-        onDispose { fold.shown = false }
+private suspend fun ScrollState.follow(layout: TextLayoutResult, line: Int) {
+    if (line < 0) {
+        animateScrollTo(0)
+        return
     }
-    text(if (fold.open || force) Int.MAX_VALUE else COLLAPSED_LINES) { fold.cut = it.hasVisualOverflow }
-}
-
-@Composable
-private fun FoldButton(fold: Fold, modifier: Modifier = Modifier) {
-    if (!fold.canToggle) return
-    IconButton(onClick = { fold.open = !fold.open }, modifier = modifier.size(40.dp).testTag(fold.tag)) {
-        Icon(
-            painterResource(if (fold.open) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
-            stringResource(if (fold.open) R.string.chat_collapse else R.string.chat_expand),
-        )
-    }
+    val clearEnd = value + layout.getLineTop(COLLAPSED_LINES - 1)
+    if (layout.getLineTop(line) < value || layout.getLineBottom(line) > clearEnd) animateScrollTo(layout.getLineTop((line - 1).coerceAtLeast(0)).roundToInt())
 }
 
 private const val COLLAPSED_LINES = 6

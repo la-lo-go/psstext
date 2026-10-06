@@ -8,6 +8,7 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import androidx.room.withTransaction
+import androidx.work.WorkManager
 import dev.lalogo.psstext.audio.AudioDecoder
 import dev.lalogo.psstext.data.db.AppDatabase
 import dev.lalogo.psstext.data.db.Attribution
@@ -166,6 +167,25 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
     suspend fun trash(noteId: Long) = db.notes().setTrashed(noteId, System.currentTimeMillis())
     suspend fun restore(noteId: Long) = db.notes().setTrashed(noteId, null)
     suspend fun emptyTrash() = db.notes().emptyTrash()
+
+    /**
+     * Deletes all chats, notes, transcripts, tags and notification hints. Models and settings stay.
+     * The voice note files belong to WhatsApp or to the share source and are never touched.
+     * The queue is cancelled: its requests point to notes that no longer exist.
+     */
+    suspend fun deleteAll() {
+        db.withTransaction {
+            val dao = db.backup()
+            // Children before parents, as in a restore (docs/BACKUP-FAILURES.md B21).
+            dao.clearHints()
+            dao.clearNoteTags()
+            dao.clearTags()
+            dao.clearTranscripts()
+            dao.clearNotes()
+            dao.clearChats()
+        }
+        WorkManager.getInstance(context).cancelUniqueWork(TranscribeScheduler.QUEUE)
+    }
     suspend fun setFavorite(noteId: Long, on: Boolean) = db.notes().setFavorite(noteId, on)
 
     /** Edit keeps one undo level in previousText. The FTS triggers update the index. */

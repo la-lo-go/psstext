@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.db.TagCount
-import dev.lalogo.psstext.ui.settings.DialogTags
+import dev.lalogo.psstext.ui.components.ConfirmDialog
+import dev.lalogo.psstext.ui.components.PsstextDialog
+import dev.lalogo.psstext.ui.components.PsstextTextButton
 import dev.lalogo.psstext.ui.settings.SubScreen
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -79,17 +79,15 @@ fun TagsScreen(onBack: () -> Unit, onSearchTag: (String) -> Unit) {
         }
     }
     deleting?.let { tag ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            modifier = DialogTags,
-            title = { Text(stringResource(R.string.tags_delete_title, tag.name)) },
-            text = { Text(stringResource(R.string.tags_delete_body)) },
-            confirmButton = {
-                TextButton(onClick = { vm.onAction(TagsAction.Delete(tag.id)); deleting = null }, modifier = Modifier.testTag("confirm_delete_tag")) {
-                    Text(stringResource(R.string.tags_delete))
-                }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
+        ConfirmDialog(
+            title = stringResource(R.string.tags_delete_title, tag.name),
+            text = stringResource(R.string.tags_delete_body),
+            confirmLabel = stringResource(R.string.tags_delete),
+            confirmTag = "confirm_delete_tag",
+            onConfirm = { vm.onAction(TagsAction.Delete(tag.id)); deleting = null },
+            onDismiss = { deleting = null },
+            icon = R.drawable.ic_delete,
+            destructive = true,
         )
     }
 }
@@ -120,24 +118,22 @@ private fun TagRow(tag: TagCount, onOpen: () -> Unit, onRename: () -> Unit, onDe
 @Composable
 private fun NameDialog(edit: TagEdit, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(edit.name) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = DialogTags,
-        title = { Text(stringResource(if (edit.id == null) R.string.tags_create else R.string.tags_rename)) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(R.string.tags_name)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("tag_name_field"),
-            )
-        },
+    PsstextDialog(
+        onDismiss = onDismiss,
+        title = stringResource(if (edit.id == null) R.string.tags_create else R.string.tags_rename),
         confirmButton = {
-            TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank(), modifier = Modifier.testTag("confirm_tag")) {
+            PsstextTextButton(onClick = { onSave(name) }, enabled = name.isNotBlank(), modifier = Modifier.testTag("confirm_tag")) {
                 Text(stringResource(R.string.tags_save))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+        dismissButton = { PsstextTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text(stringResource(R.string.tags_name)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("tag_name_field"),
+        )
+    }
 }

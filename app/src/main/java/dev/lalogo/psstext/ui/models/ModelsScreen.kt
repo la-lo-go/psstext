@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,21 +17,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +45,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.engine.CatalogModel
 import dev.lalogo.psstext.models.DownloadState
+import dev.lalogo.psstext.ui.components.ConfirmDialog
+import dev.lalogo.psstext.ui.components.PsstextButton
+import dev.lalogo.psstext.ui.components.PsstextDialog
+import dev.lalogo.psstext.ui.components.PsstextTextButton
+import dev.lalogo.psstext.ui.components.PsstextTonalButton
 import dev.lalogo.psstext.ui.components.WavyProgress
 import dev.lalogo.psstext.ui.settings.DialogTags
 import dev.lalogo.psstext.ui.settings.SubScreen
@@ -237,7 +239,7 @@ private fun RunningRow(model: CatalogModel, d: DownloadState.Running, onAction: 
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = { onAction(ModelsAction.Cancel(model.id)) }, modifier = Modifier.testTag("cancel_${model.id}")) {
+        PsstextTextButton(onClick = { onAction(ModelsAction.Cancel(model.id)) }, modifier = Modifier.testTag("cancel_${model.id}")) {
             Text(stringResource(R.string.models_cancel))
         }
     }
@@ -252,7 +254,7 @@ private fun QueuedRow(id: String, wifiOnly: Boolean, onAction: (ModelsAction) ->
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = { onAction(ModelsAction.Cancel(id)) }, modifier = Modifier.testTag("cancel_$id")) {
+        PsstextTextButton(onClick = { onAction(ModelsAction.Cancel(id)) }, modifier = Modifier.testTag("cancel_$id")) {
             Text(stringResource(R.string.models_cancel))
         }
     }
@@ -263,7 +265,7 @@ private fun InstalledRow(card: ModelCard, onAction: (ModelsAction) -> Unit) {
     val id = card.model.id
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!card.isDefault) {
-            Button(onClick = { onAction(ModelsAction.SetDefault(id)) }, modifier = Modifier.testTag("default_$id")) {
+            PsstextTonalButton(onClick = { onAction(ModelsAction.SetDefault(id)) }, modifier = Modifier.testTag("default_$id")) {
                 Text(stringResource(R.string.models_set_default))
             }
         }
@@ -284,7 +286,7 @@ private fun DownloadRow(model: CatalogModel, error: String?, onAction: (ModelsAc
             Text(downloadErrorText(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
     }
-    Button(onClick = { onAction(ModelsAction.Download(model.id)) }, modifier = Modifier.testTag("download_${model.id}")) {
+    PsstextButton(onClick = { onAction(ModelsAction.Download(model.id)) }, modifier = Modifier.testTag("download_${model.id}")) {
         Icon(painterResource(R.drawable.ic_download), null, Modifier.size(18.dp))
         Text(stringResource(if (error == null) R.string.models_download else R.string.models_retry), Modifier.padding(start = 8.dp))
     }
@@ -294,37 +296,33 @@ private fun DownloadRow(model: CatalogModel, error: String?, onAction: (ModelsAc
 @Composable
 private fun MeteredDialog(model: CatalogModel, onAction: (ModelsAction) -> Unit) {
     val size = Formatter.formatShortFileSize(LocalContext.current, model.downloadBytes)
-    AlertDialog(
-        onDismissRequest = { onAction(ModelsAction.DismissMetered) },
-        modifier = DialogTags,
-        title = { Text(stringResource(R.string.models_metered_title)) },
-        text = { Text(stringResource(R.string.models_metered_body, size)) },
+    PsstextDialog(
+        onDismiss = { onAction(ModelsAction.DismissMetered) },
+        title = stringResource(R.string.models_metered_title),
         confirmButton = {
-            TextButton(onClick = { onAction(ModelsAction.AnswerMetered(allowMetered = true)) }, modifier = Modifier.testTag("confirm_metered")) {
+            PsstextTextButton(onClick = { onAction(ModelsAction.AnswerMetered(allowMetered = true)) }, modifier = Modifier.testTag("confirm_metered")) {
                 Text(stringResource(R.string.models_metered_confirm))
             }
         },
         dismissButton = {
-            TextButton(onClick = { onAction(ModelsAction.AnswerMetered(allowMetered = false)) }, modifier = Modifier.testTag("wait_wifi")) {
+            PsstextTextButton(onClick = { onAction(ModelsAction.AnswerMetered(allowMetered = false)) }, modifier = Modifier.testTag("wait_wifi")) {
                 Text(stringResource(R.string.models_metered_wait))
             }
         },
-    )
+    ) { Text(stringResource(R.string.models_metered_body, size)) }
 }
 
 @Composable
 private fun DeleteDialog(model: CatalogModel, onAction: (ModelsAction) -> Unit) {
-    AlertDialog(
-        onDismissRequest = { onAction(ModelsAction.DismissDelete) },
-        modifier = DialogTags,
-        title = { Text(stringResource(R.string.models_delete_title, model.name)) },
-        text = { Text(stringResource(R.string.models_delete_body)) },
-        confirmButton = {
-            TextButton(onClick = { onAction(ModelsAction.ConfirmDelete) }, modifier = Modifier.testTag("confirm_delete")) {
-                Text(stringResource(R.string.models_delete))
-            }
-        },
-        dismissButton = { TextButton(onClick = { onAction(ModelsAction.DismissDelete) }) { Text(stringResource(R.string.cancel)) } },
+    ConfirmDialog(
+        title = stringResource(R.string.models_delete_title, model.name),
+        text = stringResource(R.string.models_delete_body),
+        confirmLabel = stringResource(R.string.models_delete),
+        confirmTag = "confirm_delete",
+        onConfirm = { onAction(ModelsAction.ConfirmDelete) },
+        onDismiss = { onAction(ModelsAction.DismissDelete) },
+        icon = R.drawable.ic_delete,
+        destructive = true,
     )
 }
 

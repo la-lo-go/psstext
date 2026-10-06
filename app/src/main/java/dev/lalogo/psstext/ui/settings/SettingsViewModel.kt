@@ -12,14 +12,15 @@ import dev.lalogo.psstext.backup.BackupManager
 import dev.lalogo.psstext.backup.RestoreResult
 import dev.lalogo.psstext.data.AppSettings
 import dev.lalogo.psstext.data.BatteryMode
+import dev.lalogo.psstext.data.NoteRepository
 import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.data.Source
 import dev.lalogo.psstext.data.Sources
 import dev.lalogo.psstext.data.ThemeMode
 import dev.lalogo.psstext.data.db.AppDatabase
 import dev.lalogo.psstext.engine.Catalog
-import dev.lalogo.psstext.engine.phoneLanguage
 import dev.lalogo.psstext.engine.CatalogModel
+import dev.lalogo.psstext.engine.phoneLanguage
 import dev.lalogo.psstext.ui.onboarding.Access
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,7 +40,7 @@ val settingsModule = module {
 }
 
 enum class SettingsMessage {
-    EXPORTED, BACKED_UP, RESTORED, WRITE_FAILED, FOLDER_REFUSED,
+    EXPORTED, BACKED_UP, RESTORED, DELETED_ALL, WRITE_FAILED, FOLDER_REFUSED,
     RESTORE_FORMAT, RESTORE_VERSION, RESTORE_INVALID, RESTORE_DATA, RESTORE_IO,
 }
 
@@ -73,6 +74,7 @@ sealed interface SettingsAction {
     data class Export(val uri: Uri) : Data
     data class Backup(val uri: Uri) : Data
     data class Restore(val uri: Uri) : Data
+    data object DeleteAll : Data
     data object Refresh : Data
     data object MessageShown : Data
 }
@@ -83,6 +85,7 @@ class SettingsViewModel(
     private val context: Context,
     private val settings: SettingsRepository,
     private val backup: BackupManager,
+    private val repo: NoteRepository,
     catalog: Catalog,
     db: AppDatabase,
 ) : ViewModel() {
@@ -136,6 +139,11 @@ class SettingsViewModel(
             is SettingsAction.Export -> runFile(SettingsMessage.EXPORTED) { backup.export(action.uri) }
             is SettingsAction.Backup -> runFile(SettingsMessage.BACKED_UP) { backup.backup(action.uri) }
             is SettingsAction.Restore -> restore(action.uri)
+            SettingsAction.DeleteAll -> viewModelScope.launch {
+                local.update { it.copy(busy = true) }
+                repo.deleteAll()
+                local.update { it.copy(busy = false, message = SettingsMessage.DELETED_ALL) }
+            }
             SettingsAction.Refresh -> local.update { it.copy(listenerGranted = Access.listenerGranted(context), canLock = canLock()) }
             SettingsAction.MessageShown -> local.update { it.copy(message = null) }
         }

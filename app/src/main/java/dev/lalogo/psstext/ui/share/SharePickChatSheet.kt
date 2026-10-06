@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -41,6 +40,7 @@ import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.NoteRepository
 import dev.lalogo.psstext.data.db.Chat
 import dev.lalogo.psstext.ui.components.ChatAvatar
+import dev.lalogo.psstext.ui.components.PsstextTonalButton
 import dev.lalogo.psstext.ui.components.SmallLoadingIndicator
 import dev.lalogo.psstext.ui.components.windowTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -110,7 +110,7 @@ fun SharePickChatSheet(uris: List<Uri>, onDone: (chatId: Long?) -> Unit, onDismi
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) vm.pick(uris, null, name) }),
             )
-            FilledTonalButton(onClick = { vm.pick(uris, null, name) }, enabled = name.isNotBlank() && !state.busy, modifier = Modifier.testTag("share_create")) {
+            PsstextTonalButton(onClick = { vm.pick(uris, null, name) }, enabled = name.isNotBlank() && !state.busy, modifier = Modifier.testTag("share_create")) {
                 Text(stringResource(R.string.share_create))
             }
         }

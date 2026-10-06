@@ -173,4 +173,10 @@
         <item quantity="other">Psstext deletes %1$d notes permanently. You cannot undo this.</item>
     </plurals>
     <string name="trash_confirm">Delete permanently</string>
+    <string name="settings_delete_all">Delete all chats</string>
+    <string name="settings_delete_all_body">Delete all chats, notes, transcripts, and tags. Models and settings stay.</string>
+    <string name="settings_delete_all_confirm_title">Delete all chats?</string>
+    <string name="settings_delete_all_confirm_body">Psstext deletes all chats, notes, transcripts, and tags on this phone. The voice notes in WhatsApp stay. You cannot undo this.</string>
+    <string name="settings_delete_all_confirm">Delete all</string>
+    <string name="settings_deleted_all">All chats are deleted</string>
 </resources>

@@ -27,14 +27,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,7 +47,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,19 +84,26 @@ import dev.lalogo.psstext.search.ParsedQuery
 import dev.lalogo.psstext.search.QueryToken
 import dev.lalogo.psstext.search.SearchEngine
 import dev.lalogo.psstext.search.SearchResult
+import dev.lalogo.psstext.ui.components.ActionSheet
 import dev.lalogo.psstext.ui.components.ChatAvatar
+import dev.lalogo.psstext.ui.components.ConfirmDialog
 import dev.lalogo.psstext.ui.components.EmptyState
+import dev.lalogo.psstext.ui.components.GroupedMenu
 import dev.lalogo.psstext.ui.components.NoteStatusChip
+import dev.lalogo.psstext.ui.components.PsstextButton
+import dev.lalogo.psstext.ui.components.PsstextDialog
 import dev.lalogo.psstext.ui.components.PsstextSearchBar
 import dev.lalogo.psstext.ui.components.PsstextSnackbarHost
+import dev.lalogo.psstext.ui.components.PsstextTextButton
+import dev.lalogo.psstext.ui.components.PsstextTonalButton
 import dev.lalogo.psstext.ui.components.SectionHeader
+import dev.lalogo.psstext.ui.components.SheetAction
 import dev.lalogo.psstext.ui.components.SmallLoadingIndicator
 import dev.lalogo.psstext.ui.components.duration
 import dev.lalogo.psstext.ui.components.highlightStyle
 import dev.lalogo.psstext.ui.components.highlighted
 import dev.lalogo.psstext.ui.components.shortTime
 import dev.lalogo.psstext.ui.components.snippet
-import dev.lalogo.psstext.ui.components.windowTestTags
 import dev.lalogo.psstext.ui.nav.AppDestination
 import dev.lalogo.psstext.ui.share.SharePickChatSheet
 import kotlinx.coroutines.Deferred
@@ -110,13 +112,18 @@ import org.koin.androidx.compose.koinViewModel
 
 private data class MenuEntry(val tag: String, @StringRes val label: Int, @DrawableRes val icon: Int, val destination: AppDestination)
 
-private val menuEntries = listOf(
-    MenuEntry("menu_models", R.string.home_menu_models, R.drawable.ic_memory, AppDestination.Models),
-    MenuEntry("menu_tags", R.string.home_menu_tags, R.drawable.ic_label, AppDestination.Tags),
-    MenuEntry("menu_archive", R.string.home_menu_archive, R.drawable.ic_archive, AppDestination.Archive),
-    MenuEntry("menu_trash", R.string.home_menu_trash, R.drawable.ic_delete, AppDestination.Trash),
-    MenuEntry("menu_stats", R.string.home_menu_stats, R.drawable.ic_bar_chart, AppDestination.Stats),
-    MenuEntry("menu_settings", R.string.home_menu_settings, R.drawable.ic_settings, AppDestination.Settings),
+/** Groups of the overflow menu: content screens, then app screens. */
+private val menuGroups = listOf(
+    listOf(
+        MenuEntry("menu_tags", R.string.home_menu_tags, R.drawable.ic_label, AppDestination.Tags),
+        MenuEntry("menu_archive", R.string.home_menu_archive, R.drawable.ic_archive, AppDestination.Archive),
+        MenuEntry("menu_trash", R.string.home_menu_trash, R.drawable.ic_delete, AppDestination.Trash),
+    ),
+    listOf(
+        MenuEntry("menu_models", R.string.home_menu_models, R.drawable.ic_memory, AppDestination.Models),
+        MenuEntry("menu_stats", R.string.home_menu_stats, R.drawable.ic_bar_chart, AppDestination.Stats),
+        MenuEntry("menu_settings", R.string.home_menu_settings, R.drawable.ic_settings, AppDestination.Settings),
+    ),
 )
 
 /** A dialog that a row menu opens. */
@@ -241,26 +248,24 @@ private fun HomeDialogs(dialog: HomeDialog, chats: List<Chat>, vm: HomeViewModel
 private fun RenameDialog(title: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var value by rememberSaveable { mutableStateOf(title) }
     val valid = value.isNotBlank() && value.trim() != title
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.windowTestTags(),
-        title = { Text(stringResource(R.string.home_rename_title)) },
-        text = {
-            OutlinedTextField(
-                value,
-                { value = it },
-                Modifier.fillMaxWidth().testTag("rename_field"),
-                label = { Text(stringResource(R.string.home_rename_label)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (valid) onSave(value) }),
-            )
-        },
+    PsstextDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.home_rename_title),
         confirmButton = {
-            TextButton(onClick = { onSave(value) }, enabled = valid, modifier = Modifier.testTag("rename_save")) { Text(stringResource(R.string.home_save)) }
+            PsstextTextButton(onClick = { onSave(value) }, enabled = valid, modifier = Modifier.testTag("rename_save")) { Text(stringResource(R.string.home_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+        dismissButton = { PsstextTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    ) {
+        OutlinedTextField(
+            value,
+            { value = it },
+            Modifier.fillMaxWidth().testTag("rename_field"),
+            label = { Text(stringResource(R.string.home_rename_label)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (valid) onSave(value) }),
+        )
+    }
 }
 
 /**
@@ -277,49 +282,48 @@ private fun PickChatDialog(
     onCreate: ((String) -> Unit)? = null,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.windowTestTags(),
-        title = { Text(title) },
-        text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                if (onCreate != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            name,
-                            { name = it },
-                            Modifier.weight(1f).testTag("move_all_new_name"),
-                            label = { Text(stringResource(R.string.home_new_chat)) },
-                            singleLine = true,
-                        )
-                        TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank(), modifier = Modifier.testTag("move_all_create")) {
-                            Text(stringResource(R.string.home_create))
-                        }
+    PsstextDialog(
+        onDismiss = onDismiss,
+        title = title,
+        confirmButton = { PsstextTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    ) {
+        Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+            if (onCreate != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        name,
+                        { name = it },
+                        Modifier.weight(1f).testTag("move_all_new_name"),
+                        label = { Text(stringResource(R.string.home_new_chat)) },
+                        singleLine = true,
+                    )
+                    PsstextTonalButton(onClick = { onCreate(name) }, enabled = name.isNotBlank(), modifier = Modifier.testTag("move_all_create")) {
+                        Text(stringResource(R.string.home_create))
                     }
                 }
-                chats.forEach { chat ->
-                    ListItem(
-                        headlineContent = { Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingContent = { ChatAvatar(chat.title, chat.avatarPath, isGroup = chat.isGroup) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable { onPick(chat) }.testTag("$tagPrefix${chat.id}"),
-                    )
-                }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+            chats.forEach { chat ->
+                ListItem(
+                    headlineContent = { Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingContent = { ChatAvatar(chat.title, chat.avatarPath, isGroup = chat.isGroup) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable { onPick(chat) }.testTag("$tagPrefix${chat.id}"),
+                )
+            }
+        }
+    }
 }
 
 @Composable
 private fun MergeConfirmDialog(source: Chat, target: Chat, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.windowTestTags(),
-        title = { Text(stringResource(R.string.home_merge_confirm_title, target.title)) },
-        text = { Text(stringResource(R.string.home_merge_confirm_text, source.title, target.title)) },
-        confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.testTag("confirm_merge")) { Text(stringResource(R.string.home_merge)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    ConfirmDialog(
+        title = stringResource(R.string.home_merge_confirm_title, target.title),
+        text = stringResource(R.string.home_merge_confirm_text, source.title, target.title),
+        confirmLabel = stringResource(R.string.home_merge),
+        confirmTag = "confirm_merge",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        icon = R.drawable.ic_drive_file_move,
     )
 }
 
@@ -339,23 +343,14 @@ private fun HomeTopBar(query: String, tokens: List<QueryToken>, vm: HomeViewMode
 @Composable
 private fun OverflowMenu(onNavigate: (AppDestination) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val groups = menuGroups.map { group ->
+        group.map { e -> SheetAction(e.tag, stringResource(e.label), e.icon) { onNavigate(e.destination) } }
+    }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.testTag("menu")) {
             Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.home_menu))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.windowTestTags()) {
-            menuEntries.forEach { e ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(e.label)) },
-                    leadingIcon = { Icon(painterResource(e.icon), null) },
-                    onClick = {
-                        open = false
-                        onNavigate(e.destination)
-                    },
-                    modifier = Modifier.testTag(e.tag),
-                )
-            }
-        }
+        GroupedMenu(expanded = open, onDismiss = { open = false }, groups = groups)
     }
 }
 
@@ -413,7 +408,7 @@ private fun GrantBanner(onGrant: () -> Unit) {
                 Text(stringResource(R.string.home_grant_title), style = MaterialTheme.typography.titleMedium)
             }
             Text(stringResource(R.string.home_grant_body), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onGrant, modifier = Modifier.testTag("grant_folder")) { Text(stringResource(R.string.home_grant_button)) }
+            PsstextButton(onClick = onGrant, modifier = Modifier.testTag("grant_folder")) { Text(stringResource(R.string.home_grant_button)) }
         }
     }
 }
@@ -452,44 +447,58 @@ private fun ChatRow(s: ChatSummary, selected: Boolean, actions: RowActions) {
     val renameLabel = stringResource(R.string.home_rename)
     val context = LocalContext.current
     SwipeToDismissBox(state = swipe, backgroundContent = { SwipeBackground(swipe.dismissDirection, pinLabel, archiveLabel) }) {
-        Box {
-            ListItem(
-                headlineContent = { Text(s.chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                supportingContent = { Text(s.lastText ?: stringResource(R.string.home_no_text), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingContent = { ChatAvatar(s.chat.title, s.chat.avatarPath, isGroup = s.chat.isGroup) },
-                trailingContent = { RowTrailing(s.lastAt?.let { shortTime(context, it) }, s.actionCount, s.chat.pinned) },
-                colors = rowColors(selected),
-                modifier = Modifier
-                    .combinedClickable(onClick = { actions.open(s.chat.id) }, onLongClick = { menu = true })
-                    .semantics {
-                        customActions = listOf(
-                            CustomAccessibilityAction(renameLabel) { actions.dialog(HomeDialog.Rename(chat)); true },
-                            CustomAccessibilityAction(pinLabel) { actions.pin(chat, !chat.pinned); true },
-                            CustomAccessibilityAction(archiveLabel) { actions.archive(chat); true },
-                        )
-                    }
-                    .testTag("chat_row_${s.chat.id}"),
-            )
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.windowTestTags()) {
-                val pick: (() -> Unit) -> Unit = { action -> menu = false; action() }
-                MenuAction("row_menu_rename", renameLabel, R.drawable.ic_edit) { pick { actions.dialog(HomeDialog.Rename(chat)) } }
-                MenuAction("row_pin", pinLabel, R.drawable.ic_push_pin) { pick { actions.pin(chat, !chat.pinned) } }
-                MenuAction("row_archive", archiveLabel, R.drawable.ic_archive) { pick { actions.archive(chat) } }
-                MenuAction(
-                    "row_mute",
-                    stringResource(if (s.chat.muted) R.string.home_unmute else R.string.home_mute),
-                    if (s.chat.muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off,
-                ) { pick { actions.mute(chat, !chat.muted) } }
-                MenuAction("row_merge", stringResource(R.string.home_merge_with), R.drawable.ic_drive_file_move) { pick { actions.dialog(HomeDialog.MergePick(chat)) } }
-                MenuAction("row_delete", stringResource(R.string.home_delete_chat), R.drawable.ic_delete) { pick { actions.delete(chat) } }
-            }
-        }
+        ListItem(
+            headlineContent = { Text(s.chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = { Text(s.lastText ?: stringResource(R.string.home_no_text), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingContent = { ChatAvatar(s.chat.title, s.chat.avatarPath, isGroup = s.chat.isGroup) },
+            trailingContent = { RowTrailing(s.lastAt?.let { shortTime(context, it) }, s.actionCount, s.chat.pinned) },
+            colors = rowColors(selected),
+            modifier = Modifier
+                .combinedClickable(onClick = { actions.open(s.chat.id) }, onLongClick = { menu = true })
+                .semantics {
+                    customActions = listOf(
+                        CustomAccessibilityAction(renameLabel) { actions.dialog(HomeDialog.Rename(chat)); true },
+                        CustomAccessibilityAction(pinLabel) { actions.pin(chat, !chat.pinned); true },
+                        CustomAccessibilityAction(archiveLabel) { actions.archive(chat); true },
+                    )
+                }
+                .testTag("chat_row_${s.chat.id}"),
+        )
     }
+    if (menu) ChatRowSheet(chat, pinLabel, archiveLabel, renameLabel, actions) { menu = false }
 }
 
 @Composable
-private fun MenuAction(tag: String, label: String, @DrawableRes icon: Int, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(painterResource(icon), null) }, onClick = onClick, modifier = Modifier.testTag(tag))
+private fun ChatRowSheet(chat: Chat, pinLabel: String, archiveLabel: String, renameLabel: String, actions: RowActions, onDismiss: () -> Unit) {
+    val muteLabel = stringResource(if (chat.muted) R.string.home_unmute else R.string.home_mute)
+    val mergeLabel = stringResource(R.string.home_merge_with)
+    val deleteLabel = stringResource(R.string.home_delete_chat)
+    ActionSheet(
+        title = null,
+        actions = listOf(
+            SheetAction("row_menu_rename", renameLabel, R.drawable.ic_edit) { actions.dialog(HomeDialog.Rename(chat)) },
+            SheetAction("row_pin", pinLabel, R.drawable.ic_push_pin) { actions.pin(chat, !chat.pinned) },
+            SheetAction("row_archive", archiveLabel, R.drawable.ic_archive) { actions.archive(chat) },
+            SheetAction("row_mute", muteLabel, if (chat.muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { actions.mute(chat, !chat.muted) },
+            SheetAction("row_merge", mergeLabel, R.drawable.ic_drive_file_move) { actions.dialog(HomeDialog.MergePick(chat)) },
+            SheetAction("row_delete", deleteLabel, R.drawable.ic_delete, destructive = true) { actions.delete(chat) },
+        ),
+        onDismiss = onDismiss,
+        header = { SheetHeader(chat.title) { ChatAvatar(chat.title, chat.avatarPath, isGroup = chat.isGroup) } },
+    )
+}
+
+/** Avatar and title on top of a long-press sheet, so the user sees which chat the actions change. */
+@Composable
+private fun SheetHeader(title: String, avatar: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        avatar()
+        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
@@ -528,22 +537,29 @@ private fun RowTrailing(time: String?, actionCount: Int, pinned: Boolean) {
 @Composable
 private fun NoChatRow(actionCount: Int, selected: Boolean, actions: RowActions) {
     var menu by remember { mutableStateOf(false) }
-    Box {
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.no_chat)) },
-            supportingContent = { Text(stringResource(R.string.home_no_chat_hint)) },
-            leadingContent = { Icon(painterResource(R.drawable.ic_chat), null, Modifier.size(40.dp).padding(8.dp)) },
-            trailingContent = { RowTrailing(null, actionCount, pinned = false) },
-            colors = rowColors(selected),
-            modifier = Modifier.combinedClickable(onClick = { actions.open(null) }, onLongClick = { menu = true }).testTag("chat_row_none"),
-        )
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.windowTestTags()) {
-            val pick: (() -> Unit) -> Unit = { action -> menu = false; action() }
-            MenuAction("none_move_all", stringResource(R.string.home_move_all), R.drawable.ic_drive_file_move) { pick { actions.dialog(HomeDialog.MoveAll) } }
-            MenuAction("none_delete_all", stringResource(R.string.home_delete_all), R.drawable.ic_delete) { pick(actions.deleteAll) }
-        }
-    }
+    val noChat = stringResource(R.string.no_chat)
+    ListItem(
+        headlineContent = { Text(noChat) },
+        supportingContent = { Text(stringResource(R.string.home_no_chat_hint)) },
+        leadingContent = { NoChatIcon() },
+        trailingContent = { RowTrailing(null, actionCount, pinned = false) },
+        colors = rowColors(selected),
+        modifier = Modifier.combinedClickable(onClick = { actions.open(null) }, onLongClick = { menu = true }).testTag("chat_row_none"),
+    )
+    if (!menu) return
+    ActionSheet(
+        title = null,
+        actions = listOf(
+            SheetAction("none_move_all", stringResource(R.string.home_move_all), R.drawable.ic_drive_file_move) { actions.dialog(HomeDialog.MoveAll) },
+            SheetAction("none_delete_all", stringResource(R.string.home_delete_all), R.drawable.ic_delete, destructive = true, onClick = actions.deleteAll),
+        ),
+        onDismiss = { menu = false },
+        header = { SheetHeader(noChat) { NoChatIcon() } },
+    )
 }
+
+@Composable
+private fun NoChatIcon() = Icon(painterResource(R.drawable.ic_chat), null, Modifier.size(40.dp).padding(8.dp))
 
 private fun LazyListScope.searchItems(state: HomeUiState, onOpen: (NoteItem) -> Unit) {
     if (state.searching) item(key = "searching") { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { SmallLoadingIndicator() } }

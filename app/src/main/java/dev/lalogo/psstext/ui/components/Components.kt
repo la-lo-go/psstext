@@ -30,7 +30,6 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSearchBarState
@@ -235,7 +234,7 @@ fun PsstextSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier)
     SnackbarHost(state, modifier) { data ->
         val action: (@Composable () -> Unit)? = data.visuals.actionLabel?.let { label ->
             {
-                TextButton(
+                PsstextTextButton(
                     onClick = data::performAction,
                     modifier = Modifier.testTag("snackbar_undo"),
                     colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor),

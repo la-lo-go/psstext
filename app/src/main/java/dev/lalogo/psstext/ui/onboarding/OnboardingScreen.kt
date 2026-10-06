@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -38,6 +36,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.Sources
+import dev.lalogo.psstext.ui.components.PsstextButton
+import dev.lalogo.psstext.ui.components.PsstextTonalButton
 import org.koin.compose.viewmodel.koinViewModel
 
 /** One screen, one tap for each permission. Nothing is mandatory: Start is always enabled. */
@@ -87,7 +87,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 }
             }
             Text(stringResource(R.string.onboarding_later), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
-            Button(onClick = { vm.onAction(OnboardingAction.Finish) }, modifier = Modifier.fillMaxWidth().testTag("onboarding_done")) {
+            PsstextButton(onClick = { vm.onAction(OnboardingAction.Finish) }, modifier = Modifier.fillMaxWidth().testTag("onboarding_done")) {
                 Text(stringResource(R.string.onboarding_done))
             }
         }
@@ -107,7 +107,7 @@ private fun Item(@DrawableRes icon: Int, title: String, hint: String, done: Bool
             if (done) {
                 Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.onboarding_ok), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("${tag}_ok"))
             } else {
-                FilledTonalButton(onClick = onClick, modifier = Modifier.testTag(tag)) { Text(button) }
+                PsstextTonalButton(onClick = onClick, modifier = Modifier.testTag(tag)) { Text(button) }
             }
         }
     }
