@@ -1,7 +1,8 @@
 package dev.lalogo.psstext.ui.models
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.IconButton
-import androidx.compose.foundation.layout.Spacer
 import dev.lalogo.psstext.ui.components.quickResize
 import dev.lalogo.psstext.ui.components.segmentShape
 import dev.lalogo.psstext.engine.SPEAKER_PACK_ID
@@ -162,7 +163,8 @@ private fun ModelTags(model: CatalogModel) {
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         tags.forEach { tag ->
-            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
+            // Outlined, not filled: a filled tag disappears on the selected container of the default model.
+            Surface(shape = MaterialTheme.shapes.small, color = Color.Transparent, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
                 Text(tag, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
             }
         }
@@ -328,22 +330,17 @@ private fun Details(card: ModelCard, onAction: (ModelsAction) -> Unit) {
             speedText(card).takeIf { !card.addon },
             stringResource(R.string.models_license, model.license),
         )
-        Text(lines.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // An icon for delete: a text button does not fit next to "Use as default" on a narrow phone.
-        val setDefault = card.installed && !card.isDefault && !card.addon
-        val delete = card.installed && !model.bundled
-        if (setDefault || delete) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (setDefault) {
-                    PsstextTonalButton(onClick = { onAction(ModelsAction.SetDefault(id)) }, modifier = Modifier.testTag("default_$id")) { Text(stringResource(R.string.models_set_default)) }
-                }
-                Spacer(Modifier.weight(1f))
-                if (delete) {
-                    IconButton(onClick = { onAction(ModelsAction.AskDelete(id)) }, modifier = Modifier.testTag("delete_$id")) {
-                        Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.models_delete), tint = MaterialTheme.colorScheme.error)
-                    }
+        // Delete sits next to the details: a row of its own would be empty space when it is the only action.
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(lines.joinToString("\n"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (card.installed && !model.bundled) {
+                IconButton(onClick = { onAction(ModelsAction.AskDelete(id)) }, modifier = Modifier.testTag("delete_$id")) {
+                    Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.models_delete), tint = MaterialTheme.colorScheme.error)
                 }
             }
+        }
+        if (card.installed && !card.isDefault && !card.addon) {
+            PsstextTonalButton(onClick = { onAction(ModelsAction.SetDefault(id)) }, modifier = Modifier.testTag("default_$id")) { Text(stringResource(R.string.models_set_default)) }
         }
     }
 }
