@@ -2,7 +2,7 @@
 <resources>
     <string name="channel_transcriptions">Transcripciones</string>
     <string name="channel_work">Trabajo en segundo plano</string>
-    <string name="no_chat">Sin chat</string>
+    <string name="no_chat">Sin asignar</string>
     <string name="no_speech">No se encontró voz</string>
     <string name="notify_new_from">Nueva transcripción de %1$s</string>
     <string name="notify_needs_model_title">Hace falta un modelo para %1$s</string>

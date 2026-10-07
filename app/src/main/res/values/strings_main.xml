@@ -19,7 +19,10 @@
     <string name="home_archived">Chat archived</string>
     <string name="home_undo">Undo</string>
     <string name="home_no_text">No text yet</string>
-    <string name="home_no_chat_hint">Notes with no chat</string>
+    <plurals name="home_note_count">
+        <item quantity="one">%1$d note</item>
+        <item quantity="other">%1$d notes</item>
+    </plurals>
     <string name="home_empty">No voice notes yet. New WhatsApp voice notes show here.</string>
     <plurals name="home_needs_action">
         <item quantity="one">%1$d note needs action</item>

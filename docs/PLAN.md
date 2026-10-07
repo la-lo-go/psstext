@@ -167,7 +167,7 @@ Load one engine at a time. Release the model before you load a different one. Ke
 ### 6.7 Share-in
 - Accept `ACTION_SEND` and `ACTION_SEND_MULTIPLE` with `audio/*` (WhatsApp shares Opus as `audio/ogg`) and `application/ogg`. Other apps share their own audio: a call recorder such as Cube ACR gives `.amr`. The platform decodes AMR (narrowband and wideband), AAC, MP3, 3GP and more. The decoder resamples to 16 kHz.
 - A recorder can give a weak type. The manifest also accepts `application/octet-stream`, `video/3gpp`, `video/3gpp2` and `video/mp4`. For these types the app checks that the file has an audio track. A file with no audio track opens no picker: a message says "Psstext reads audio files only." (docs/INGEST-FAILURES.md I60 to I67).
-- Ask for the chat with the chat picker: list of known chats, a new chat name, or "No chat".
+- Ask for the chat with the chat picker: list of known chats, a new chat name, or "Unassigned".
 - Transcribe now (expedited work). Open the note when it is done.
 
 ### 6.8 Notification

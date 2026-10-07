@@ -373,10 +373,10 @@ private fun LazyListScope.chatItems(state: HomeUiState, selected: Long?, hasSele
         segmentedItems(state.pinned, key = { it.chat.id }) { seg, it -> ChatRow(it, seg, selected == it.chat.id, actions) }
         item(key = "h_chats") { SectionHeader(stringResource(R.string.home_chats)) }
     }
-    // "No chat" is the last row of the chats group, so it reads as one more chat and not as a loose row.
+    // "Unassigned" is the last row of the chats group, so it reads as one more chat and not as a loose row.
     val count = state.others.size + if (state.unassigned > 0) 1 else 0
     itemsIndexed(state.others, key = { _, it -> it.chat.id }) { i, it -> ChatRow(it, Segment(i, count), selected == it.chat.id, actions) }
-    if (state.unassigned > 0) item(key = "none") { NoChatRow(Segment(count - 1, count), state.unassignedActions, hasSelection && selected == null, actions) }
+    if (state.unassigned > 0) item(key = "none") { NoChatRow(Segment(count - 1, count), state.unassigned, state.unassignedActions, hasSelection && selected == null, actions) }
 }
 
 /** Rows of a group sit 16 dp from the screen edges, as the search bar, with the segmented gap between them. */
@@ -498,13 +498,13 @@ private fun RowTrailing(time: String?, count: ActionCount, pinned: Boolean) {
 }
 
 @Composable
-private fun NoChatRow(segment: Segment, actionCount: ActionCount, selected: Boolean, actions: RowActions) {
+private fun NoChatRow(segment: Segment, notes: Int, actionCount: ActionCount, selected: Boolean, actions: RowActions) {
     var menu by remember { mutableStateOf(false) }
     val noChat = stringResource(R.string.no_chat)
     SegmentedChatRow(
         segment,
         noChat,
-        stringResource(R.string.home_no_chat_hint),
+        pluralStringResource(R.plurals.home_note_count, notes, notes),
         selected,
         leading = { NoChatIcon() },
         trailing = { RowTrailing(null, actionCount, pinned = false) },

@@ -16,7 +16,7 @@ The export file is UTF-8 Markdown text, grouped by chat. The app cannot read an 
 | B4 | The database changes during the backup (a transcription job saves a note). | Read all tables in one database transaction. The backup is consistent. |
 | B5 | Notes in the Trash. | Backup: keep them with `trashedAt`. Export: do not include them. |
 | B6 | A note has no transcript (queued, failed, needs a model). | Backup: keep the note row. Export: do not include the note. |
-| B7 | A note has no chat. | Export: put it under the "No chat" heading. |
+| B7 | A note has no chat. | Export: put it under the "Unassigned" heading. |
 | B8 | The export has text with Markdown characters. | Write the text as it is. The file is for humans to read. |
 
 ## Read (restore)

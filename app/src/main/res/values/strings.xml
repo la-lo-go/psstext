@@ -3,7 +3,7 @@
     <string name="app_name" translatable="false">Psstext</string>
     <string name="channel_transcriptions">Transcriptions</string>
     <string name="channel_work">Background work</string>
-    <string name="no_chat">No chat</string>
+    <string name="no_chat">Unassigned</string>
     <string name="no_speech">No speech found</string>
     <string name="notify_new_from">New transcription from %1$s</string>
     <string name="notify_needs_model_title">A model for %1$s is necessary</string>
