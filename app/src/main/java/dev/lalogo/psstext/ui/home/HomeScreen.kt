@@ -4,10 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,22 +21,23 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Badge
-import androidx.compose.material3.Card
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -60,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -73,6 +73,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lalogo.psstext.R
@@ -90,23 +91,28 @@ import dev.lalogo.psstext.ui.components.ActionSheet
 import dev.lalogo.psstext.ui.components.AddFab
 import dev.lalogo.psstext.ui.components.ChatAvatar
 import dev.lalogo.psstext.ui.components.ChatPicker
-import dev.lalogo.psstext.ui.components.MergeConfirmDialog
 import dev.lalogo.psstext.ui.components.ConfirmDialog
 import dev.lalogo.psstext.ui.components.EmptyState
-import dev.lalogo.psstext.ui.components.PsstextMenu
+import dev.lalogo.psstext.ui.components.MergeConfirmDialog
 import dev.lalogo.psstext.ui.components.NoteStatusChip
 import dev.lalogo.psstext.ui.components.PsstextButton
 import dev.lalogo.psstext.ui.components.PsstextDialog
+import dev.lalogo.psstext.ui.components.PsstextMenu
 import dev.lalogo.psstext.ui.components.PsstextSearchBar
 import dev.lalogo.psstext.ui.components.PsstextSnackbarHost
 import dev.lalogo.psstext.ui.components.PsstextTextButton
 import dev.lalogo.psstext.ui.components.PsstextTonalButton
 import dev.lalogo.psstext.ui.components.SectionHeader
+import dev.lalogo.psstext.ui.components.Segment
+import dev.lalogo.psstext.ui.components.SegmentGap
+import dev.lalogo.psstext.ui.components.SegmentedChatRow
 import dev.lalogo.psstext.ui.components.SheetAction
 import dev.lalogo.psstext.ui.components.SmallLoadingIndicator
 import dev.lalogo.psstext.ui.components.duration
 import dev.lalogo.psstext.ui.components.highlightStyle
 import dev.lalogo.psstext.ui.components.highlighted
+import dev.lalogo.psstext.ui.components.segmentShape
+import dev.lalogo.psstext.ui.components.segmentedItems
 import dev.lalogo.psstext.ui.components.shortTime
 import dev.lalogo.psstext.ui.components.snippet
 import dev.lalogo.psstext.ui.nav.AppDestination
@@ -364,16 +370,20 @@ private fun LazyListScope.chatItems(state: HomeUiState, selected: Long?, hasSele
     }
     if (state.pinned.isNotEmpty()) {
         item(key = "h_pinned") { SectionHeader(stringResource(R.string.home_pinned)) }
-        items(state.pinned, key = { it.chat.id }) { ChatRow(it, selected == it.chat.id, actions) }
+        segmentedItems(state.pinned, key = { it.chat.id }) { seg, it -> ChatRow(it, seg, selected == it.chat.id, actions) }
         item(key = "h_chats") { SectionHeader(stringResource(R.string.home_chats)) }
     }
-    items(state.others, key = { it.chat.id }) { ChatRow(it, selected == it.chat.id, actions) }
-    if (state.unassigned > 0) item(key = "none") { NoChatRow(state.unassignedActions, hasSelection && selected == null, actions) }
+    // "No chat" is the last row of the chats group, so it reads as one more chat and not as a loose row.
+    val count = state.others.size + if (state.unassigned > 0) 1 else 0
+    itemsIndexed(state.others, key = { _, it -> it.chat.id }) { i, it -> ChatRow(it, Segment(i, count), selected == it.chat.id, actions) }
+    if (state.unassigned > 0) item(key = "none") { NoChatRow(Segment(count - 1, count), state.unassignedActions, hasSelection && selected == null, actions) }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/** Rows of a group sit 16 dp from the screen edges, as the search bar, with the segmented gap between them. */
+private val RowPadding = Modifier.padding(horizontal = 16.dp).padding(bottom = SegmentGap)
+
 @Composable
-private fun ChatRow(s: ChatSummary, selected: Boolean, actions: RowActions) {
+private fun ChatRow(s: ChatSummary, segment: Segment, selected: Boolean, actions: RowActions) {
     val chat by rememberUpdatedState(s.chat)
     val swipe = rememberSwipeToDismissBoxState()
     var menu by remember { mutableStateOf(false) }
@@ -390,15 +400,22 @@ private fun ChatRow(s: ChatSummary, selected: Boolean, actions: RowActions) {
     val archiveLabel = stringResource(R.string.home_archive)
     val renameLabel = stringResource(R.string.home_rename)
     val context = LocalContext.current
-    SwipeToDismissBox(state = swipe, backgroundContent = { SwipeBackground(swipe.dismissDirection, pinLabel, archiveLabel) }) {
-        ListItem(
-            headlineContent = { Text(s.chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingContent = { Text(s.lastText ?: stringResource(R.string.home_no_text), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingContent = { ChatAvatar(s.chat.title, s.chat.avatarPath, isGroup = s.chat.isGroup) },
-            trailingContent = { RowTrailing(s.lastAt?.let { shortTime(context, it) }, ActionCount(s.actionCount, s.failedCount), s.chat.pinned) },
-            colors = rowColors(selected),
+    // The swipe background takes the shape of the row, so a swipe shows a colored card and not a square strip.
+    SwipeToDismissBox(
+        state = swipe,
+        modifier = RowPadding.clip(segmentShape(segment)),
+        backgroundContent = { SwipeBackground(swipe.dismissDirection, pinLabel, archiveLabel) },
+    ) {
+        SegmentedChatRow(
+            segment,
+            s.chat.title,
+            s.lastText ?: stringResource(R.string.home_no_text),
+            selected,
+            leading = { ChatAvatar(s.chat.title, s.chat.avatarPath, isGroup = s.chat.isGroup, size = AVATAR_SIZE) },
+            trailing = { RowTrailing(s.lastAt?.let { shortTime(context, it) }, ActionCount(s.actionCount, s.failedCount), s.chat.pinned) },
+            onClick = { actions.open(s.chat.id) },
+            onLongClick = { menu = true },
             modifier = Modifier
-                .combinedClickable(onClick = { actions.open(s.chat.id) }, onLongClick = { menu = true })
                 .semantics {
                     customActions = listOf(
                         CustomAccessibilityAction(renameLabel) { actions.dialog(HomeDialog.Rename(chat)); true },
@@ -446,10 +463,6 @@ private fun SheetHeader(title: String, avatar: @Composable () -> Unit) {
 }
 
 @Composable
-private fun rowColors(selected: Boolean) =
-    if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors()
-
-@Composable
 private fun SwipeBackground(direction: SwipeToDismissBoxValue, pinLabel: String, archiveLabel: String) {
     if (direction == SwipeToDismissBoxValue.Settled) return
     val pin = direction == SwipeToDismissBoxValue.StartToEnd
@@ -484,18 +497,20 @@ private fun RowTrailing(time: String?, count: ActionCount, pinned: Boolean) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NoChatRow(actionCount: ActionCount, selected: Boolean, actions: RowActions) {
+private fun NoChatRow(segment: Segment, actionCount: ActionCount, selected: Boolean, actions: RowActions) {
     var menu by remember { mutableStateOf(false) }
     val noChat = stringResource(R.string.no_chat)
-    ListItem(
-        headlineContent = { Text(noChat) },
-        supportingContent = { Text(stringResource(R.string.home_no_chat_hint)) },
-        leadingContent = { NoChatIcon() },
-        trailingContent = { RowTrailing(null, actionCount, pinned = false) },
-        colors = rowColors(selected),
-        modifier = Modifier.combinedClickable(onClick = { actions.open(null) }, onLongClick = { menu = true }).testTag("chat_row_none"),
+    SegmentedChatRow(
+        segment,
+        noChat,
+        stringResource(R.string.home_no_chat_hint),
+        selected,
+        leading = { NoChatIcon() },
+        trailing = { RowTrailing(null, actionCount, pinned = false) },
+        onClick = { actions.open(null) },
+        onLongClick = { menu = true },
+        modifier = RowPadding.testTag("chat_row_none"),
     )
     if (!menu) return
     ActionSheet(
@@ -505,12 +520,18 @@ private fun NoChatRow(actionCount: ActionCount, selected: Boolean, actions: RowA
             SheetAction("none_delete_all", stringResource(R.string.home_delete_all), R.drawable.ic_delete, destructive = true, onClick = actions.deleteAll),
         ),
         onDismiss = { menu = false },
-        header = { SheetHeader(noChat) { NoChatIcon() } },
+        header = { SheetHeader(noChat) { NoChatIcon(40.dp) } },
     )
 }
 
 @Composable
-private fun NoChatIcon() = Icon(painterResource(R.drawable.ic_chat), null, Modifier.size(40.dp).padding(8.dp))
+private fun NoChatIcon(size: Dp = AVATAR_SIZE) {
+    Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_chat), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private val AVATAR_SIZE = 48.dp
 
 private fun LazyListScope.searchItems(state: HomeUiState, onOpen: (NoteItem) -> Unit) {
     if (state.searching) item(key = "searching") { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { SmallLoadingIndicator() } }

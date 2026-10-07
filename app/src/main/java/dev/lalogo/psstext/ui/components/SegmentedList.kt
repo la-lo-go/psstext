@@ -6,8 +6,10 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -40,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -147,6 +150,39 @@ fun SegmentedRow(
             content = headline,
         )
     }
+}
+
+/** The outer shape of a row at [segment], for a container that must match it (the swipe background of a Home row). */
+@Composable
+fun segmentShape(segment: Segment): Shape = segmentShapes(segment).shape
+
+/**
+ * A Home chat row: tap opens it, long press opens its menu. The chat open in the list-detail pane has the selected
+ * container. The click is on a clipped modifier: the clickable list item has no long press.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
+@Composable
+fun SegmentedChatRow(
+    segment: Segment,
+    title: String,
+    value: String,
+    selected: Boolean,
+    modifier: Modifier,
+    leading: @Composable () -> Unit,
+    trailing: @Composable () -> Unit,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val shapes = segmentShapes(segment)
+    val container = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer
+    SegmentedListItem(
+        shapes,
+        modifier.fillMaxWidth().clip(shapes.shape).combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        leadingContent = leading,
+        trailingContent = trailing,
+        supportingContent = { Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        colors = ListItemDefaults.segmentedColors(containerColor = container, selectedContainerColor = container),
+    ) { Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
 /** Gap between the rows of a segmented lazy list. */
