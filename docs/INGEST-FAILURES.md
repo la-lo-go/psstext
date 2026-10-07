@@ -60,6 +60,8 @@ Each line gives the failure, the cause, and the required behavior. The attributi
 | I56 | The chat of the hint key was merged into an other chat. | Use the merge target (`docs/ATTRIBUTION-FAILURES.md` A12). |
 | I54 | A note insert and the hint mark are not atomic. | Do both in one Room transaction. |
 | I55 | Old unused hints keep private data. | Each scan deletes unused hints older than 24 h. |
+| I57 | The app is closed and the phone is in Doze or the app is in a low standby bucket. A normal or delayed WorkManager request waits for a maintenance window, often until the user opens the app. | Each scan request is expedited (`RUN_AS_NON_EXPEDITED_WORK_REQUEST` when the quota is empty). WorkManager refuses a delay on expedited work, so a delay (hint delay, follow-ups) runs as a timer in the process, and the timer then enqueues the scan. The bound notification listener keeps the process alive. One timer at a time: a later timer does nothing while an earlier one waits (I28). |
+| I58 | The system stops the process while a scan timer waits. | Known limit: that follow-up is lost. The hint stays unused, so the next notification, the next listener connection, or the next app start scans and finds the file. |
 
 ## Share-in of other audio
 

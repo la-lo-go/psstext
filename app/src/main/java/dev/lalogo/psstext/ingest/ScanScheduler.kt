@@ -6,8 +6,15 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -16,14 +23,35 @@ import java.util.concurrent.TimeUnit
  * arrives during a scan waits for the next trigger, and a scan cannot enqueue its own follow-up (docs/INGEST-FAILURES.md I50).
  * Scans run one after the other. A failed chain is replaced. For a dependent request, WorkManager counts the delay
  * from the end of the previous scan.
+ *
+ * Each request is expedited, so it runs in Doze and in a low standby bucket (docs/INGEST-FAILURES.md I57). Expedited work
+ * cannot have a delay: a delay is a timer in the process, and one timer at a time is enough (I28). A lost timer is I58.
  */
 object ScanScheduler {
     private const val NAME = "scan"
     private const val PERIODIC = "scan-periodic"
     private const val PERIODIC_MIN = 15L
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var timer: Job? = null
+    private var fireAt = Long.MAX_VALUE
+
+    @Synchronized
     fun enqueue(context: Context, delayMs: Long = 0) {
-        val request = OneTimeWorkRequestBuilder<ScanWorker>().setInitialDelay(delayMs, TimeUnit.MILLISECONDS).build()
+        val app = context.applicationContext
+        if (delayMs <= 0) return enqueueNow(app)
+        val at = System.currentTimeMillis() + delayMs
+        if (timer?.isActive == true && fireAt <= at) return
+        timer?.cancel()
+        fireAt = at
+        timer = scope.launch {
+            delay(delayMs)
+            enqueueNow(app)
+        }
+    }
+
+    private fun enqueueNow(context: Context) {
+        val request = OneTimeWorkRequestBuilder<ScanWorker>().setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build()
         WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 

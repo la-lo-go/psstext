@@ -1,6 +1,9 @@
 package dev.lalogo.psstext.work
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -38,7 +41,8 @@ object TranscribeScheduler {
             .addTag(NOTE_TAG + noteId)
             .apply {
                 // Share-in and user actions have no constraints (docs/PLAN.md 6.6 step 1). WorkManager accepts expedited work in a chain (Q4).
-                if (expedited) {
+                // An automatic request whose battery rule is already true is expedited too, so it runs while the app is closed (Q16).
+                if (expedited || batteryAllows(context)) {
                     setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 } else {
                     setConstraints(
@@ -51,6 +55,16 @@ object TranscribeScheduler {
             }
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(QUEUE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    }
+
+    /** The same signals as the WorkManager battery constraints. */
+    private fun batteryAllows(context: Context): Boolean {
+        val battery = context.applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return batteryMode == BatteryMode.NOW
+        return when (batteryMode) {
+            BatteryMode.NOW -> true
+            BatteryMode.NOT_LOW -> !battery.getBooleanExtra(BatteryManager.EXTRA_BATTERY_LOW, false)
+            BatteryMode.CHARGING -> battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        }
     }
 
     /** The requests of the chain that did not end, the running one included. */
