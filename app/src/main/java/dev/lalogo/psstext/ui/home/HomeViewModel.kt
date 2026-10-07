@@ -59,8 +59,8 @@ data class HomeUiState(
 
 private data class ChatsPart(val summaries: List<ChatSummary>, val unassigned: Int, val actions: ActionCount, val needsGrant: Boolean, val queue: QueueCount)
 
-/** Operators the "add filter" chips offer. Operator names stay English in all UI languages (docs/PLAN.md 8.2). */
-val FILTER_SUGGESTIONS = listOf("is:fav", "is:unconfirmed", "is:translated", "is:failed", "is:edited", "since:today", "since:7d", "dur:>60", "dur:<30")
+/** Operators the "add filter" chips offer, the most used first: date and length. Operator names stay English in all UI languages (docs/PLAN.md 8.2). */
+val FILTER_SUGGESTIONS = listOf("since:today", "since:7d", "dur:>60", "dur:<30", "is:fav", "is:unconfirmed", "is:failed", "is:translated", "is:edited")
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class HomeViewModel(
