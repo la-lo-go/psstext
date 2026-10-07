@@ -124,7 +124,7 @@ import dev.lalogo.psstext.search.ParsedQuery
 import dev.lalogo.psstext.search.SearchEngine
 import dev.lalogo.psstext.search.TextTerm
 import dev.lalogo.psstext.ui.components.ActionSheet
-import dev.lalogo.psstext.ui.components.GroupedMenu
+import dev.lalogo.psstext.ui.components.PsstextMenu
 import dev.lalogo.psstext.ui.components.quickResize
 import dev.lalogo.psstext.ui.components.PsstextTonalButton
 import dev.lalogo.psstext.ui.components.ChatAvatar
@@ -402,27 +402,21 @@ private fun ScrollOnLoad(state: ChatUiState, rows: List<Entry>, focusNoteId: Lon
 private fun ChatBar(state: ChatUiState, chatId: Long?, showBack: Boolean, onBack: () -> Unit, onAction: (ChatAction) -> Unit) {
     var open by remember { mutableStateOf(false) }
     // Search has its own button in the bar, so the menu does not repeat it.
-    val groups = listOf(
-        listOfNotNull(
-            SheetAction("chat_select_all", stringResource(R.string.chat_select_all), R.drawable.ic_done_all) { onAction(ChatAction.SELECT_ALL) }.takeIf { state.notes.isNotEmpty() },
-        ),
-        listOfNotNull(
-            state.chat?.let { SheetAction("chat_rename", stringResource(R.string.chat_rename), R.drawable.ic_edit) { onAction(ChatAction.RENAME) } },
-            state.chat?.let { SheetAction("chat_settings", stringResource(R.string.chat_settings), R.drawable.ic_tune) { onAction(ChatAction.SETTINGS) } },
-        ),
-        listOfNotNull(
-            SheetAction("chat_export", stringResource(R.string.chat_export), R.drawable.ic_upload_file) { onAction(ChatAction.EXPORT) }.takeIf { state.notes.isNotEmpty() },
-        ),
-    ).filter { it.isNotEmpty() }
+    val items = listOfNotNull(
+        SheetAction("chat_select_all", stringResource(R.string.chat_select_all), R.drawable.ic_done_all) { onAction(ChatAction.SELECT_ALL) }.takeIf { state.notes.isNotEmpty() },
+        state.chat?.let { SheetAction("chat_rename", stringResource(R.string.chat_rename), R.drawable.ic_edit) { onAction(ChatAction.RENAME) } },
+        state.chat?.let { SheetAction("chat_settings", stringResource(R.string.chat_settings), R.drawable.ic_tune) { onAction(ChatAction.SETTINGS) } },
+        SheetAction("chat_export", stringResource(R.string.chat_export), R.drawable.ic_upload_file) { onAction(ChatAction.EXPORT) }.takeIf { state.notes.isNotEmpty() },
+    )
     TopAppBar(
         title = { ChatTitle(state, chatId) },
         navigationIcon = { if (showBack) BarAction("back", R.string.back, R.drawable.ic_arrow_back, onBack) },
         actions = {
             BarAction("chat_search", R.string.chat_search, R.drawable.ic_search) { onAction(ChatAction.SEARCH) }
-            if (groups.isNotEmpty()) {
+            if (items.isNotEmpty()) {
                 Box {
                     BarAction("chat_menu", R.string.chat_more, R.drawable.ic_more_vert) { open = true }
-                    GroupedMenu(expanded = open, onDismiss = { open = false }, groups = groups)
+                    PsstextMenu(expanded = open, onDismiss = { open = false }, items = items)
                 }
             }
         },

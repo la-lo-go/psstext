@@ -4,7 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -141,25 +140,22 @@ fun PsstextDialog(
 )
 
 /**
- * Expressive menu: each group is a separate rounded container, with leading icons and a gap between groups.
+ * Expressive menu: one rounded container with leading icons, the items in one continuous column.
  * Each item closes the menu before it runs its action.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun GroupedMenu(expanded: Boolean, onDismiss: () -> Unit, groups: List<List<SheetAction>>) {
+fun PsstextMenu(expanded: Boolean, onDismiss: () -> Unit, items: List<SheetAction>) {
     DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.windowTestTags()) {
-        groups.forEachIndexed { g, items ->
-            if (g > 0) Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(g, groups.size)) {
-                items.forEachIndexed { i, a -> GroupedMenuItem(a, MenuDefaults.itemShape(i, items.size).shape, onDismiss) }
-            }
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+            items.forEachIndexed { i, a -> MenuItem(a, MenuDefaults.itemShape(i, items.size).shape, onDismiss) }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun GroupedMenuItem(action: SheetAction, shape: Shape, onDismiss: () -> Unit) {
+private fun MenuItem(action: SheetAction, shape: Shape, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     DropdownMenuItem(
         onClick = { onDismiss(); action.onClick() },

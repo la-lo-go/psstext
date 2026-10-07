@@ -93,7 +93,7 @@ import dev.lalogo.psstext.ui.components.ChatPicker
 import dev.lalogo.psstext.ui.components.MergeConfirmDialog
 import dev.lalogo.psstext.ui.components.ConfirmDialog
 import dev.lalogo.psstext.ui.components.EmptyState
-import dev.lalogo.psstext.ui.components.GroupedMenu
+import dev.lalogo.psstext.ui.components.PsstextMenu
 import dev.lalogo.psstext.ui.components.NoteStatusChip
 import dev.lalogo.psstext.ui.components.PsstextButton
 import dev.lalogo.psstext.ui.components.PsstextDialog
@@ -117,17 +117,13 @@ import org.koin.androidx.compose.koinViewModel
 
 private data class MenuEntry(val tag: String, @StringRes val label: Int, @DrawableRes val icon: Int, val destination: AppDestination)
 
-/** Groups of the overflow menu: content screens, then app screens. */
-private val menuGroups = listOf(
-    listOf(
-        MenuEntry("menu_tags", R.string.home_menu_tags, R.drawable.ic_label, AppDestination.Tags),
-        MenuEntry("menu_archive", R.string.home_menu_archive, R.drawable.ic_archive, AppDestination.Archive),
-        MenuEntry("menu_trash", R.string.home_menu_trash, R.drawable.ic_delete, AppDestination.Trash),
-    ),
-    listOf(
-        MenuEntry("menu_stats", R.string.home_menu_stats, R.drawable.ic_bar_chart, AppDestination.Stats),
-        MenuEntry("menu_settings", R.string.home_menu_settings, R.drawable.ic_settings, AppDestination.Settings),
-    ),
+/** Entries of the overflow menu: content screens, then app screens. */
+private val menuEntries = listOf(
+    MenuEntry("menu_tags", R.string.home_menu_tags, R.drawable.ic_label, AppDestination.Tags),
+    MenuEntry("menu_archive", R.string.home_menu_archive, R.drawable.ic_archive, AppDestination.Archive),
+    MenuEntry("menu_trash", R.string.home_menu_trash, R.drawable.ic_delete, AppDestination.Trash),
+    MenuEntry("menu_stats", R.string.home_menu_stats, R.drawable.ic_bar_chart, AppDestination.Stats),
+    MenuEntry("menu_settings", R.string.home_menu_settings, R.drawable.ic_settings, AppDestination.Settings),
 )
 
 /** A dialog that a row menu opens. */
@@ -283,14 +279,12 @@ private fun HomeTopBar(query: String, tokens: List<QueryToken>, vm: HomeViewMode
 @Composable
 private fun OverflowMenu(onNavigate: (AppDestination) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val groups = menuGroups.map { group ->
-        group.map { e -> SheetAction(e.tag, stringResource(e.label), e.icon) { onNavigate(e.destination) } }
-    }
+    val items = menuEntries.map { e -> SheetAction(e.tag, stringResource(e.label), e.icon) { onNavigate(e.destination) } }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.testTag("menu")) {
             Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.home_menu))
         }
-        GroupedMenu(expanded = open, onDismiss = { open = false }, groups = groups)
+        PsstextMenu(expanded = open, onDismiss = { open = false }, items = items)
     }
 }
 
