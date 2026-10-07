@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -150,14 +152,14 @@ private fun NotifyTextRow(segment: Segment, mode: NotifyText, locked: Boolean, o
         ChoiceOption(NotifyText.FULL, stringResource(R.string.settings_notify_full), null, "notify_text_FULL"),
     )
     SegmentedBox(segment) {
-        Text(stringResource(R.string.settings_notify_text), Modifier.padding(horizontal = 16.dp).padding(bottom = if (locked) 2.dp else 12.dp), style = MaterialTheme.typography.bodyLarge)
-        if (locked) {
-            Text(
-                stringResource(R.string.settings_notify_locked),
-                Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_notes), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column {
+                Text(stringResource(R.string.settings_notify_text), style = MaterialTheme.typography.bodyLarge)
+                if (locked) {
+                    Text(stringResource(R.string.settings_notify_locked), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
         ConnectedChoice(options, mode, { onAction(SettingsAction.SetNotifyText(it)) }, Modifier.padding(horizontal = 16.dp), enabled = !locked)
     }
