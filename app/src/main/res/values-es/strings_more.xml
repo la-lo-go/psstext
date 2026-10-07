@@ -256,4 +256,8 @@
     <string name="settings_nano_check_hint">Al abrir la app. En el móvil, sin internet.</string>
     <string name="settings_nano_summary">Resumir las notificaciones agrupadas</string>
     <string name="settings_nano_summary_hint">Gemini Nano escribe un resumen por chat. Android solo lo permite con la app abierta, así que puede aparecer al abrirla.</string>
+    <string name="models_section_speech">Transcripción</string>
+    <string name="models_section_addons">Complementos</string>
+    <string name="models_speed_short_faster">%1$s× más rápido</string>
+    <string name="models_speed_short_slower">%1$s× más lento</string>
 </resources>

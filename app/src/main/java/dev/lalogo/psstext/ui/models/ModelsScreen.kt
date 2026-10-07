@@ -1,5 +1,19 @@
 package dev.lalogo.psstext.ui.models
 
+import dev.lalogo.psstext.ui.components.quickResize
+import dev.lalogo.psstext.ui.components.segmentShape
+import dev.lalogo.psstext.engine.SPEAKER_PACK_ID
+import dev.lalogo.psstext.engine.CLASSIFIER_PACK_ID
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.annotation.StringRes
 import android.text.format.Formatter
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -9,31 +23,24 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -43,17 +50,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.lalogo.psstext.engine.SPEAKER_PACK_ID
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.ui.components.segmentedItems
-import dev.lalogo.psstext.ui.components.SegmentedCard
 import dev.lalogo.psstext.ui.components.SegmentGap
 import dev.lalogo.psstext.ui.components.Segment
 import dev.lalogo.psstext.ui.components.EmptyState
 import dev.lalogo.psstext.engine.CatalogModel
 import dev.lalogo.psstext.models.DownloadState
 import dev.lalogo.psstext.ui.components.ConfirmDialog
-import dev.lalogo.psstext.ui.components.PsstextButton
 import dev.lalogo.psstext.ui.components.PsstextDialog
 import dev.lalogo.psstext.ui.components.PsstextTextButton
 import dev.lalogo.psstext.ui.components.PsstextTonalButton
@@ -74,10 +78,13 @@ fun ModelsScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(SegmentGap),
         ) {
-            items(state.packs, key = { "pack_${it.model.id}" }) { PackCard(it, state.wifiOnly, vm::onAction) }
-            item { FilterChips(state, vm::onAction, Modifier.padding(bottom = 10.dp)) }
+            item(key = "h_speech") { GroupTitle(R.string.models_section_speech) }
+            item(key = "filters") { FilterChips(state, vm::onAction, Modifier.padding(bottom = 8.dp)) }
             if (state.cards.isEmpty()) item { EmptyState(R.drawable.ic_memory, stringResource(R.string.models_empty)) }
-            segmentedItems(state.cards, key = { it.model.id }) { seg, card -> ModelCardView(seg, card, state.wifiOnly, vm::onAction) }
+            segmentedItems(state.cards, key = { it.model.id }) { seg, card -> ModelRow(seg, card, state.wifiOnly, vm::onAction) }
+            // Add-ons are not a choice between models: each one adds a feature to every speech model.
+            item(key = "h_addons") { GroupTitle(R.string.models_section_addons, Modifier.padding(top = 16.dp)) }
+            segmentedItems(state.packs, key = { "pack_${it.model.id}" }) { seg, card -> ModelRow(seg, card, state.wifiOnly, vm::onAction) }
         }
     }
     state.confirmDelete?.let { DeleteDialog(it, vm::onAction) }
@@ -131,73 +138,6 @@ private fun LanguageChip(languages: List<String>, selected: String?, onSelect: (
     }
 }
 
-/**
- * An add-on pack: speaker separation (docs/DIARIZATION.md) or note categories (docs/CLASSIFY-FAILURES.md). It sits above
- * the speech models: it is an add-on, not a choice between models.
- */
-@Composable
-private fun PackCard(card: ModelCard, wifiOnly: Boolean, onAction: (ModelsAction) -> Unit) {
-    val speaker = card.model.id == SPEAKER_PACK_ID
-    val context = LocalContext.current
-    val id = card.model.id
-    Surface(Modifier.fillMaxWidth().padding(bottom = 10.dp).testTag("model_$id"), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.tertiaryContainer) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(painterResource(if (speaker) R.drawable.ic_group else R.drawable.ic_label), null)
-                Text(stringResource(if (speaker) R.string.speaker_pack_title else R.string.classifier_pack_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (card.installed) {
-                    Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.models_installed), Modifier.testTag("installed_$id"), tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-            Text(stringResource(if (speaker) R.string.speaker_pack_body else R.string.classifier_pack_body), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                stringResource(R.string.models_download_size, Formatter.formatShortFileSize(context, card.model.downloadBytes)) + " · " + stringResource(R.string.models_license, card.model.license),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            val d = card.download
-            when {
-                d is DownloadState.Running -> RunningRow(card.model, d, onAction)
-                d is DownloadState.Queued -> QueuedRow(id, wifiOnly, onAction)
-                card.installed -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = { onAction(ModelsAction.AskDelete(id)) }, modifier = Modifier.testTag("delete_$id")) {
-                        Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.models_delete), tint = MaterialTheme.colorScheme.error)
-                    }
-                }
-                else -> DownloadRow(card.model, (d as? DownloadState.Failed)?.code, onAction)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModelCardView(segment: Segment, card: ModelCard, wifiOnly: Boolean, onAction: (ModelsAction) -> Unit) {
-    val color = if (card.isDefault) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
-    SegmentedCard(segment, Modifier.testTag("model_${card.model.id}"), color) {
-        CardHeader(card)
-        ModelTags(card.model)
-        CardDetails(card)
-        CardActions(card, wifiOnly, onAction)
-    }
-}
-
-@Composable
-private fun CardHeader(card: ModelCard) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(card.model.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        if (card.isDefault) DefaultBadge(card.model.id)
-        if (card.installed) {
-            Icon(
-                painterResource(R.drawable.ic_check_circle),
-                stringResource(R.string.models_installed),
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.testTag("installed_${card.model.id}"),
-            )
-        }
-    }
-    if (card.model.bundled) Text(stringResource(R.string.models_bundled), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-}
-
 @Composable
 private fun DefaultBadge(id: String) {
     Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("default_badge_$id")) {
@@ -212,8 +152,8 @@ private fun DefaultBadge(id: String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModelTags(model: CatalogModel) {
+    // The language count is in the summary line of the row.
     val tags = listOfNotNull(
-        pluralStringResource(R.plurals.models_languages, model.languages.size, model.languages.size),
         stringResource(R.string.models_tag_detects).takeIf { model.detectsLanguage },
         stringResource(R.string.models_tag_punctuation).takeIf { model.punctuation },
         stringResource(R.string.models_tag_timestamps).takeIf { model.wordTimestamps },
@@ -231,19 +171,6 @@ private fun ModelTags(model: CatalogModel) {
     }
 }
 
-@Composable
-private fun CardDetails(card: ModelCard) {
-    val context = LocalContext.current
-    val model = card.model
-    val lines = listOfNotNull(
-        stringResource(R.string.models_download_size, Formatter.formatShortFileSize(context, model.downloadBytes)).takeIf { !model.bundled },
-        stringResource(R.string.models_ram, model.ramMb),
-        speedText(card),
-        stringResource(R.string.models_license, model.license),
-    )
-    lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
-}
-
 /** "Speed on this phone" (docs/PLAN.md section 7). The speed factor is 1 / RTF. */
 @Composable
 private fun speedText(card: ModelCard): String {
@@ -259,14 +186,160 @@ private fun speedText(card: ModelCard): String {
 private fun factor(x: Double): String = if (x >= 10) "%.0f".format(Locale.getDefault(), x) else "%.1f".format(Locale.getDefault(), x)
 
 @Composable
-private fun CardActions(card: ModelCard, wifiOnly: Boolean, onAction: (ModelsAction) -> Unit) {
+private fun GroupTitle(@StringRes title: Int, modifier: Modifier = Modifier) {
+    Text(stringResource(title), modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+}
+
+/**
+ * One model as a row of a segmented group, like the Settings rows: state icon, name, one summary line, and the main
+ * action. A tap opens the details and the less common actions. The default model has the selected container.
+ */
+@Composable
+private fun ModelRow(segment: Segment, card: ModelCard, wifiOnly: Boolean, onAction: (ModelsAction) -> Unit) {
+    val id = card.model.id
+    var open by rememberSaveable(id) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    // Only the header takes the tap: its size never changes, so the ripple does not stretch while the details open.
+    // The Surface clips the ripple to the segment shape.
+    Surface(
+        shape = segmentShape(segment),
+        color = if (card.isDefault) colors.secondaryContainer else colors.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().testTag("model_$id"),
+    ) {
+        Column(Modifier.quickResize()) {
+            Row(
+                Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                ModelIcon(card)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(title(card), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (card.isDefault) DefaultBadge(id)
+                    }
+                    Text(summary(card), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Trailing(card, onAction)
+            }
+            val d = card.download
+            val below = open || d is DownloadState.Running || d is DownloadState.Queued || (d is DownloadState.Failed && !card.installed)
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = if (below) 14.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (d) {
+                    is DownloadState.Running -> RunningRow(card.model, d, onAction)
+                    is DownloadState.Queued -> QueuedRow(id, wifiOnly, onAction)
+                    is DownloadState.Failed -> if (!card.installed) ErrorLine(d.code)
+                    else -> Unit
+                }
+                AnimatedVisibility(open) { Details(card, onAction) }
+            }
+        }
+    }
+}
+
+private val ModelCard.addon get() = model.id == SPEAKER_PACK_ID || model.id == CLASSIFIER_PACK_ID
+
+/** An add-on has a name in the UI language; a speech model keeps its own name. */
+@Composable
+private fun title(card: ModelCard): String = when (card.model.id) {
+    SPEAKER_PACK_ID -> stringResource(R.string.speaker_pack_title)
+    CLASSIFIER_PACK_ID -> stringResource(R.string.classifier_pack_title)
+    else -> card.model.name
+}
+
+/** The state shows in the icon: the default model has a filled check, an installed one a tonal circle. */
+@Composable
+private fun ModelIcon(card: ModelCard) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content) = when {
+        card.isDefault -> colors.primary to colors.onPrimary
+        card.installed -> colors.primaryContainer to colors.onPrimaryContainer
+        else -> colors.surfaceContainerHighest to colors.onSurfaceVariant
+    }
+    val icon = when {
+        card.isDefault -> R.drawable.ic_check
+        card.model.id == SPEAKER_PACK_ID -> R.drawable.ic_group
+        card.model.id == CLASSIFIER_PACK_ID -> R.drawable.ic_label
+        else -> R.drawable.ic_memory
+    }
+    Box(Modifier.size(40.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = content)
+    }
+}
+
+/** Speech model: "25 languages · 670 MB · 20× faster". Add-on: what it does. */
+@Composable
+private fun summary(card: ModelCard): String {
+    when (card.model.id) {
+        SPEAKER_PACK_ID -> return stringResource(R.string.speaker_pack_body)
+        CLASSIFIER_PACK_ID -> return stringResource(R.string.classifier_pack_body)
+    }
+    val context = LocalContext.current
+    val model = card.model
+    return listOfNotNull(
+        pluralStringResource(R.plurals.models_languages, model.languages.size, model.languages.size),
+        if (model.bundled) stringResource(R.string.models_bundled) else Formatter.formatShortFileSize(context, model.downloadBytes),
+        shortSpeed(card),
+    ).joinToString(" · ")
+}
+
+@Composable
+private fun shortSpeed(card: ModelCard): String? {
+    val rtf = card.rtf?.takeIf { it > 0 } ?: return null
+    return if (rtf <= 1.0) stringResource(R.string.models_speed_short_faster, factor(1 / rtf)) else stringResource(R.string.models_speed_short_slower, factor(rtf))
+}
+
+/** The main action: download, nothing while the progress row shows, or a check when the model is on the phone. */
+@Composable
+private fun Trailing(card: ModelCard, onAction: (ModelsAction) -> Unit) {
+    val id = card.model.id
     val d = card.download
     when {
-        d is DownloadState.Running -> RunningRow(card.model, d, onAction)
-        d is DownloadState.Queued -> QueuedRow(card.model.id, wifiOnly, onAction)
+        d is DownloadState.Running || d is DownloadState.Queued -> Unit
         // An old failed job can stay in WorkManager after a later success. The installed row wins.
-        card.installed -> InstalledRow(card, onAction)
-        else -> DownloadRow(card.model, (d as? DownloadState.Failed)?.code, onAction)
+        card.installed -> Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.models_installed), Modifier.testTag("installed_$id"), tint = MaterialTheme.colorScheme.primary)
+        else -> FilledTonalIconButton(onClick = { onAction(ModelsAction.Download(id)) }, modifier = Modifier.testTag("download_$id")) {
+            val retry = d is DownloadState.Failed
+            Icon(painterResource(if (retry) R.drawable.ic_refresh else R.drawable.ic_download), stringResource(if (retry) R.string.models_retry else R.string.models_download))
+        }
+    }
+}
+
+@Composable
+private fun ErrorLine(code: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(painterResource(R.drawable.ic_error), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+        Text(downloadErrorText(code), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** The details and the less common actions, under the row, in line with the text after the icon. */
+@Composable
+private fun Details(card: ModelCard, onAction: (ModelsAction) -> Unit) {
+    val model = card.model
+    val id = model.id
+    val context = LocalContext.current
+    Column(Modifier.padding(start = 56.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!card.addon) ModelTags(model)
+        val lines = listOfNotNull(
+            stringResource(R.string.models_download_size, Formatter.formatShortFileSize(context, model.downloadBytes)).takeIf { !model.bundled },
+            stringResource(R.string.models_ram, model.ramMb),
+            speedText(card).takeIf { !card.addon },
+            stringResource(R.string.models_license, model.license),
+        )
+        Text(lines.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (card.installed && !card.isDefault && !card.addon) {
+                PsstextTonalButton(onClick = { onAction(ModelsAction.SetDefault(id)) }, modifier = Modifier.testTag("default_$id")) { Text(stringResource(R.string.models_set_default)) }
+            }
+            if (card.installed && !model.bundled) {
+                PsstextTextButton(
+                    onClick = { onAction(ModelsAction.AskDelete(id)) },
+                    modifier = Modifier.testTag("delete_$id"),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(stringResource(R.string.models_delete)) }
+            }
+        }
     }
 }
 
@@ -302,38 +375,6 @@ private fun QueuedRow(id: String, wifiOnly: Boolean, onAction: (ModelsAction) ->
         PsstextTextButton(onClick = { onAction(ModelsAction.Cancel(id)) }, modifier = Modifier.testTag("cancel_$id")) {
             Text(stringResource(R.string.models_cancel))
         }
-    }
-}
-
-@Composable
-private fun InstalledRow(card: ModelCard, onAction: (ModelsAction) -> Unit) {
-    val id = card.model.id
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!card.isDefault) {
-            PsstextTonalButton(onClick = { onAction(ModelsAction.SetDefault(id)) }, modifier = Modifier.testTag("default_$id")) {
-                Text(stringResource(R.string.models_set_default))
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        if (!card.model.bundled) {
-            IconButton(onClick = { onAction(ModelsAction.AskDelete(id)) }, modifier = Modifier.testTag("delete_$id")) {
-                Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.models_delete), tint = MaterialTheme.colorScheme.error)
-            }
-        }
-    }
-}
-
-@Composable
-private fun DownloadRow(model: CatalogModel, error: String?, onAction: (ModelsAction) -> Unit) {
-    error?.let {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(painterResource(R.drawable.ic_error), null, tint = MaterialTheme.colorScheme.error)
-            Text(downloadErrorText(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-    PsstextButton(onClick = { onAction(ModelsAction.Download(model.id)) }, modifier = Modifier.testTag("download_${model.id}")) {
-        Icon(painterResource(R.drawable.ic_download), null, Modifier.size(18.dp))
-        Text(stringResource(if (error == null) R.string.models_download else R.string.models_retry), Modifier.padding(start = 8.dp))
     }
 }
 
