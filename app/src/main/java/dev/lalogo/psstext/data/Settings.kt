@@ -48,6 +48,12 @@ data class AppSettings(
     val autoDeleteDays: Int = 0,
     val appearance: Appearance = Appearance(),
     val grants: Map<String, SourceGrant> = emptyMap(),
+    /** The preset categories were made once. A user who deletes them does not get them back (docs/CLASSIFY-FAILURES.md K33). */
+    val presetsDone: Boolean = false,
+    /** Gemini Nano checks unclear notes when the app opens (K40 to K45). */
+    val nanoCheck: Boolean = true,
+    /** Gemini Nano writes the text of the grouped notification of a chat (docs/NOTIFY-FAILURES.md N30). */
+    val nanoSummary: Boolean = false,
 )
 
 const val BUNDLED_MODEL_ID = "whistle"
@@ -74,6 +80,9 @@ class SettingsRepository(private val context: Context) {
         val accent = longPreferencesKey("accent")
         val style = stringPreferencesKey("color_style")
         val amoled = booleanPreferencesKey("amoled")
+        val presetsDone = booleanPreferencesKey("presets_done")
+        val nanoCheck = booleanPreferencesKey("nano_check")
+        val nanoSummary = booleanPreferencesKey("nano_summary")
         fun grantUri(source: String) = stringPreferencesKey("grant_uri_$source")
         fun grantSince(source: String) = longPreferencesKey("grant_since_$source")
     }
@@ -82,7 +91,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun current(): AppSettings = settings.first()
 
-    private fun read(p: Preferences) = AppSettings(
+    private fun read(p: Preferences) = readBase(p).copy(
+        presetsDone = p[Keys.presetsDone] ?: false,
+        nanoCheck = p[Keys.nanoCheck] ?: true,
+        nanoSummary = p[Keys.nanoSummary] ?: false,
+    )
+
+    private fun readBase(p: Preferences) = AppSettings(
         onboardingDone = p[Keys.onboarding] ?: false,
         defaultModelId = p[Keys.defaultModel] ?: BUNDLED_MODEL_ID,
         globalLanguage = p[Keys.language],
@@ -106,6 +121,9 @@ class SettingsRepository(private val context: Context) {
     )
 
     suspend fun setOnboardingDone(done: Boolean) = context.store.edit { it[Keys.onboarding] = done }
+    suspend fun setPresetsDone() = context.store.edit { it[Keys.presetsDone] = true }
+    suspend fun setNanoCheck(on: Boolean) = context.store.edit { it[Keys.nanoCheck] = on }
+    suspend fun setNanoSummary(on: Boolean) = context.store.edit { it[Keys.nanoSummary] = on }
     suspend fun setDefaultModel(id: String) = context.store.edit { it[Keys.defaultModel] = id }
     suspend fun setGlobalLanguage(lang: String?) = context.store.edit { p -> lang?.let { p[Keys.language] = it } ?: p.remove(Keys.language) }
     suspend fun setTranslateTarget(lang: String?) = context.store.edit { p -> lang?.let { p[Keys.target] = it } ?: p.remove(Keys.target) }

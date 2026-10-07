@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preset_urgent">Urgente</string>
+    <string name="preset_urgent_description">Alguien necesita ayuda o una respuesta ya: una emergencia, un accidente o algo que hay que hacer hoy mismo.</string>
+    <string-array name="preset_urgent_examples">
+        <item>Llámame en cuanto puedas, es urgente</item>
+        <item>Ha pasado algo, necesito que vengas ya</item>
+        <item>Estoy en el hospital</item>
+        <item>Contesta por favor, es importante</item>
+        <item>Se me ha averiado el coche en la autopista, ven a por mí</item>
+        <item>Tenemos que decidirlo antes de esta noche</item>
+        <item>Date prisa que cierran en diez minutos</item>
+        <item>Ven ya, que no puedo sola</item>
+        <item>Necesito el dinero hoy sin falta</item>
+        <item>Mira el móvil cuando puedas, es serio</item>
+        <item>Se ha puesto mala la niña, ¿puedes salir antes?</item>
+        <item>Ayuda, me he quedado encerrado</item>
+        <item>Es para ya, no lo dejes para mañana</item>
+        <item>Avísame en cuanto llegues, estoy preocupada</item>
+    </string-array>
+    <string name="preset_sensitive">Delicado</string>
+    <string name="preset_sensitive_description">Contenido duro que puede afectar al leerlo: muerte, violencia, autolesión, abuso o una enfermedad grave.</string>
+    <string-array name="preset_sensitive_examples">
+        <item>Ha muerto mi abuelo esta mañana</item>
+        <item>Le han diagnosticado cáncer</item>
+        <item>Me pegó otra vez</item>
+        <item>A veces pienso en hacerme daño</item>
+        <item>Hubo un accidente y hay heridos graves</item>
+        <item>Encontraron el cuerpo ayer</item>
+        <item>Está ingresado y los médicos no saben si saldrá</item>
+        <item>Me siguió hasta casa y me dio mucho miedo</item>
+        <item>Han atropellado a un chico en la puerta del colegio</item>
+        <item>Mi tía está en paliativos</item>
+        <item>Me dijo que me iba a matar</item>
+        <item>He perdido el bebé</item>
+        <item>Se suicidó un compañero del trabajo</item>
+        <item>Me acosan en clase todos los días</item>
+    </string-array>
+    <string name="preset_sad">Triste</string>
+    <string name="preset_sad_description">La persona está triste, decaída, llorando o pasando un mal momento.</string>
+    <string-array name="preset_sad_examples">
+        <item>Estoy muy triste, no sé qué hacer</item>
+        <item>Hoy ha sido un día horrible, no puedo más</item>
+        <item>Te echo mucho de menos</item>
+        <item>Me siento muy solo últimamente</item>
+        <item>No paro de llorar</item>
+        <item>Otra vez sale todo mal</item>
+        <item>Estoy desanimada, nada me sale bien</item>
+        <item>Me siento un fracaso</item>
+        <item>Hoy no tengo fuerzas para nada</item>
+        <item>Me ha dejado y estoy destrozado</item>
+        <item>Nadie me entiende</item>
+        <item>Estoy de bajón, perdona que no conteste</item>
+        <item>Me duele mucho todo esto</item>
+        <item>Ya no sé ni para qué lo intento</item>
+    </string-array>
+</resources>

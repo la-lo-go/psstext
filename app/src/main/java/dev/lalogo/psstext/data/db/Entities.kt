@@ -109,8 +109,26 @@ data class Word(@PrimaryKey val word: String, val phonetic: String)
 @Entity(tableName = "trigram", primaryKeys = ["tri", "word"], indices = [Index("word")])
 data class Trigram(val tri: String, val word: String)
 
+/** How much a note must look like a category before it gets it (docs/CLASSIFY-FAILURES.md K20). */
+enum class Sensitivity { LOW, MEDIUM, HIGH }
+
+/**
+ * A user tag. With [auto] on it is a category: the classifier adds it to notes that match [description] and the
+ * examples. [alert] posts the note on the alert channel, [hide] blurs its text (docs/CLASSIFY-FAILURES.md).
+ */
 @Entity(tableName = "tag", indices = [Index(value = ["name"], unique = true)])
-data class Tag(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String)
+data class Tag(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    @ColumnInfo(defaultValue = "0") val auto: Boolean = false,
+    @ColumnInfo(defaultValue = "") val description: String = "",
+    @ColumnInfo(defaultValue = "MEDIUM") val sensitivity: Sensitivity = Sensitivity.MEDIUM,
+    @ColumnInfo(defaultValue = "0") val alert: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val hide: Boolean = false,
+)
+
+/** USER: added by hand, a score never removes it. AUTO: added by the classifier. CHECKED: Gemini Nano confirmed it. */
+enum class TagSource { USER, AUTO, CHECKED }
 
 @Entity(
     tableName = "note_tag",
@@ -121,7 +139,33 @@ data class Tag(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: Stri
         ForeignKey(entity = Tag::class, parentColumns = ["id"], childColumns = ["tagId"], onDelete = ForeignKey.CASCADE),
     ],
 )
-data class NoteTag(val noteId: Long, val tagId: Long)
+data class NoteTag(
+    val noteId: Long,
+    val tagId: Long,
+    @ColumnInfo(defaultValue = "USER") val source: TagSource = TagSource.USER,
+    /** Classifier score of an AUTO tag. Null for a USER tag. */
+    val score: Float? = null,
+    /** True when the score was near the threshold: Gemini Nano checks it later (K24). */
+    @ColumnInfo(defaultValue = "0") val unclear: Boolean = false,
+)
+
+/** An example phrase of a category. [positive] false: a text that must not match (a correction of the user, K25). */
+@Entity(
+    tableName = "tag_example",
+    indices = [Index("tagId")],
+    foreignKeys = [ForeignKey(entity = Tag::class, parentColumns = ["id"], childColumns = ["tagId"], onDelete = ForeignKey.CASCADE)],
+)
+data class TagExample(@PrimaryKey(autoGenerate = true) val id: Long = 0, val tagId: Long, val text: String, val positive: Boolean)
+
+/** Cache of the note embedding, for reclassify with dot products only (K29). [textHash] finds a stale vector after an edit (K27). */
+@Entity(
+    tableName = "note_embedding",
+    foreignKeys = [ForeignKey(entity = VoiceNote::class, parentColumns = ["id"], childColumns = ["noteId"], onDelete = ForeignKey.CASCADE)],
+)
+data class NoteEmbedding(@PrimaryKey val noteId: Long, val vector: ByteArray, val textHash: Int) {
+    override fun equals(other: Any?) = other is NoteEmbedding && noteId == other.noteId && textHash == other.textHash && vector.contentEquals(other.vector)
+    override fun hashCode() = 31 * noteId.hashCode() + textHash
+}
 
 /**
  * Data of one voice-note message from a WhatsApp notification. Privacy: no message text is stored.
@@ -151,7 +195,12 @@ data class NoteItem(
     @Relation(parentColumn = "id", entityColumn = "noteId") val transcript: Transcript?,
     @Relation(parentColumn = "id", entityColumn = "id", associateBy = Junction(NoteTag::class, parentColumn = "noteId", entityColumn = "tagId"))
     val tags: List<Tag>,
+    /** The source of each tag of [tags]: an automatic tag shows a mark and can be refused (K25). */
+    @Relation(parentColumn = "id", entityColumn = "noteId") val tagLinks: List<NoteTag> = emptyList(),
 )
+
+/** The first category that hides the text of this note (docs/CLASSIFY-FAILURES.md K53 to K55), or null. */
+val NoteItem.hiddenBy: Tag? get() = tags.firstOrNull { it.hide }
 
 data class ChatSummary(
     @Embedded val chat: Chat,
@@ -160,6 +209,8 @@ data class ChatSummary(
     val noteCount: Int,
     val actionCount: Int,
     val failedCount: Int,
+    /** The category that hides the last note, if any: Home shows its name, not the text (docs/CLASSIFY-FAILURES.md K55). */
+    val lastHiddenBy: String? = null,
 )
 
 /** Notes that need an action, and how many of them failed. The badge is red only for failures. */

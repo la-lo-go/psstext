@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 
 /** The native code that was running when the process stopped. */
-enum class CrashPhase { ENGINE, TRANSLATE, DIARIZE }
+enum class CrashPhase { ENGINE, TRANSLATE, DIARIZE, CLASSIFY }
 
 data class Crash(val noteId: Long, val phase: CrashPhase)
 
@@ -43,7 +43,13 @@ class CrashGuard(context: Context) {
         get() = prefs.getBoolean(NO_SPEAKERS, false)
         set(value) = prefs.edit(commit = true) { putBoolean(NO_SPEAKERS, value) }
 
+    /** After a crash in the classifier, jobs stop classifying on this device. A new download of the pack turns it on (docs/CLASSIFY-FAILURES.md K5). */
+    var classifyDisabled: Boolean
+        get() = prefs.getBoolean(NO_CLASSIFY, false)
+        set(value) = prefs.edit(commit = true) { putBoolean(NO_CLASSIFY, value) }
+
     private companion object {
+        const val NO_CLASSIFY = "classify_disabled"
         const val NO_SPEAKERS = "speakers_disabled"
         const val NOTE = "note"
         const val PHASE = "phase"

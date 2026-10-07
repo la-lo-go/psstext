@@ -1,5 +1,8 @@
 package dev.lalogo.psstext.data
 
+import dev.lalogo.psstext.data.db.TagSource
+import dev.lalogo.psstext.data.db.TagExample
+import dev.lalogo.psstext.classify.ReclassifyWorker
 import android.content.Context
 import android.content.Intent
 import android.database.Cursor
@@ -200,12 +203,14 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
         val norm = Normalizer.normalize(plain)
         db.transcripts().upsert(t.copy(text = plain, normText = norm, edited = true, previousText = t.text, turnsJson = turns?.let(::encodeTurns)))
         vocabulary.add(norm)
+        ReclassifyWorker.note(context, noteId)
     }
 
     suspend fun undoEdit(noteId: Long) = db.withTransaction {
         val t = db.transcripts().get(noteId) ?: return@withTransaction
         val previous = t.previousText ?: return@withTransaction
         db.transcripts().upsert(t.copy(text = previous, normText = Normalizer.normalize(previous), previousText = null, edited = false))
+        ReclassifyWorker.note(context, noteId)
     }
 
     /** [speakers] null uses the setting of the chat (docs/DIARIZATION.md S22). */
@@ -218,11 +223,37 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
         TranscribeScheduler.enqueue(context, noteId, expedited = true)
     }
 
+    /** On a category the user teaches it: the note text becomes a positive example (docs/CLASSIFY-FAILURES.md K26). */
     suspend fun addTag(noteId: Long, name: String) {
         val clean = name.trim().ifEmpty { return }
         val tag = db.tags().find(clean) ?: Tag(id = db.tags().insert(Tag(name = clean)), name = clean)
-        db.tags().tag(NoteTag(noteId, tag.id))
+        val text = db.transcripts().get(noteId)?.text
+        db.withTransaction {
+            // A USER tag replaces an AUTO one: a later score must not remove it.
+            db.tags().untag(noteId, tag.id)
+            db.tags().tag(NoteTag(noteId, tag.id))
+            if (tag.auto && text != null) learn(tag.id, text, positive = true)
+        }
+        if (tag.auto) ReclassifyWorker.all(context)
     }
 
-    suspend fun removeTag(noteId: Long, tagId: Long) = db.tags().untag(noteId, tagId)
+    /** Removing an automatic category teaches it: the note text becomes a negative example (K25). */
+    suspend fun removeTag(noteId: Long, tagId: Long) {
+        val tag = db.tags().get(tagId)
+        val link = db.tags().noteTags(noteId).firstOrNull { it.tagId == tagId }
+        val text = db.transcripts().get(noteId)?.text
+        db.withTransaction {
+            db.tags().untag(noteId, tagId)
+            if (tag?.auto == true && text != null) {
+                if (link?.source == TagSource.USER) db.tags().deleteExample(tagId, text, positive = true) else learn(tagId, text, positive = false)
+            }
+        }
+        if (tag?.auto == true) ReclassifyWorker.all(context)
+    }
+
+    private suspend fun learn(tagId: Long, text: String, positive: Boolean) {
+        db.tags().deleteExample(tagId, text, !positive)
+        db.tags().deleteExample(tagId, text, positive)
+        db.tags().insertExample(TagExample(tagId = tagId, text = text, positive = positive))
+    }
 }

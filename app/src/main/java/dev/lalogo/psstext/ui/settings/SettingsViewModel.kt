@@ -1,5 +1,6 @@
 package dev.lalogo.psstext.ui.settings
 
+import dev.lalogo.psstext.classify.Nano
 import android.content.Context
 import android.content.Intent
 import android.hardware.biometrics.BiometricManager
@@ -60,6 +61,8 @@ data class SettingsUiState(
     val busy: Boolean = false,
     val message: SettingsMessage? = null,
     val pendingDelete: PendingDelete? = null,
+    /** The phone has AICore: the Gemini Nano switches show (docs/CLASSIFY-FAILURES.md K41). */
+    val nanoSupported: Boolean = false,
 )
 
 /** The rule "Delete old notes" waits for a confirmation, with what it would change now (docs/RETENTION-FAILURES.md R6). */
@@ -75,6 +78,8 @@ sealed interface SettingsAction {
     data class SetWifiOnly(val on: Boolean) : Pref
     data class SetAppLock(val on: Boolean) : Pref
     data class SetNotifyText(val mode: NotifyText) : Pref
+    data class SetNanoCheck(val on: Boolean) : Pref
+    data class SetNanoSummary(val on: Boolean) : Pref
 
     /** Theme mode and colors. */
     sealed interface Look : Pref
@@ -105,6 +110,7 @@ private data class LocalState(
     val busy: Boolean = false,
     val message: SettingsMessage? = null,
     val pendingDelete: PendingDelete? = null,
+    val nanoSupported: Boolean = false,
 )
 
 class SettingsViewModel(
@@ -114,8 +120,13 @@ class SettingsViewModel(
     private val repo: NoteRepository,
     catalog: Catalog,
     private val db: AppDatabase,
+    nano: Nano,
 ) : ViewModel() {
     private val local = MutableStateFlow(LocalState())
+
+    init {
+        viewModelScope.launch { val supported = nano.supported(); local.update { it.copy(nanoSupported = supported) } }
+    }
     // Languages of the bundled model and the phone language come first: they are the likely choices.
     private val preferred = catalog.models.filter { it.bundled }.flatMap { it.languages }.toSet() + phoneLanguage()
     private val languages = catalog.models.flatMap { it.languages }.distinct().sortedWith(compareBy({ it !in preferred }, ::languageName))
@@ -134,6 +145,7 @@ class SettingsViewModel(
             busy = l.busy,
             message = l.message,
             pendingDelete = l.pendingDelete,
+            nanoSupported = l.nanoSupported,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), SettingsUiState())
 
@@ -154,6 +166,8 @@ class SettingsViewModel(
             // The lock needs a biometric or a screen lock on the phone. Turning it off is always possible.
             is SettingsAction.SetAppLock -> if (!action.on || canLock()) settings.setAppLock(action.on)
             is SettingsAction.SetNotifyText -> settings.setNotifyText(action.mode)
+            is SettingsAction.SetNanoCheck -> settings.setNanoCheck(action.on)
+            is SettingsAction.SetNanoSummary -> settings.setNanoSummary(action.on)
             is SettingsAction.Look -> look(action)
         }
     }

@@ -85,6 +85,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
         ) {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             TranscriptionSection(state, onNavigate) { dialog = it }
+            CategoriesSection(state, onNavigate, onAction)
             AppearanceSection(state.settings.appearance, onAction)
             GeneralSection(state, onAction)
             WhatsAppSection(state, onAction)
@@ -114,6 +115,22 @@ private fun TranscriptionSection(state: SettingsUiState, onNavigate: (AppDestina
             { SegmentedRow(it, stringResource(R.string.settings_battery), stringResource(s.batteryMode.label()), "settings_battery", R.drawable.ic_schedule) { open(SettingsDialog.BATTERY) } },
         ),
     )
+}
+
+/** Note categories (docs/CLASSIFY-FAILURES.md). The Gemini Nano rows show only on a phone with AICore (K41). */
+@Composable
+private fun CategoriesSection(state: SettingsUiState, onNavigate: (AppDestination) -> Unit, onAction: (SettingsAction) -> Unit) {
+    val s = state.settings
+    val categories: @Composable (Segment) -> Unit = {
+        SegmentedRow(it, stringResource(R.string.settings_categories), stringResource(R.string.settings_categories_hint), "settings_categories", R.drawable.ic_auto_awesome) {
+            onNavigate(AppDestination.Tags)
+        }
+    }
+    val nano: List<@Composable (Segment) -> Unit> = if (!state.nanoSupported) emptyList() else listOf(
+        { SegmentedSwitchRow(it, stringResource(R.string.settings_nano_check), stringResource(R.string.settings_nano_check_hint), "settings_nano_check", s.nanoCheck) { on -> onAction(SettingsAction.SetNanoCheck(on)) } },
+        { SegmentedSwitchRow(it, stringResource(R.string.settings_nano_summary), stringResource(R.string.settings_nano_summary_hint), "settings_nano_summary", s.nanoSummary) { on -> onAction(SettingsAction.SetNanoSummary(on)) } },
+    )
+    SegmentedGroup(stringResource(R.string.settings_section_categories), listOf(categories) + nano)
 }
 
 @Composable

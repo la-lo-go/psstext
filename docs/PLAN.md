@@ -68,6 +68,8 @@ Sources: [Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), [Can
 | Notification | One notification for each note, silent, grouped by chat. It shows the full text (expandable) and the actions Copy and Share. On the lock screen it shows only "New transcription from <chat>". The user can mute notifications for each chat. |
 | Search | Twitter-like search. Section 8. |
 | Organize | Pin chats, favorite notes, archive chats, Trash with undo, user tags. No read/unread state. |
+| Categories | A user tag can be a category: the classifier adds it to notes that match. Presets: Urgent (alert), Sensitive (hidden text), Sad. Each category has a description, examples, a sensitivity, and the actions "alert with sound" and "hide the text". Engine: multilingual-e5-small embeddings on every phone (downloadable pack, MIT). Gemini Nano checks unclear notes when the app is in the foreground, on phones with AICore. Failure list: `docs/CLASSIFY-FAILURES.md`. |
+| Smart links | Dates, addresses, phone numbers, emails and URLs in a transcript open the calendar, Maps, the dialer, mail or the browser. The system `TextClassifier` runs on the device. Failure list: `docs/LINKS-FAILURES.md`. |
 | Extras | Player with the current word highlighted, re-transcribe, edit text, export and backup, app lock, summary of long notes, statistics. |
 | Navigation | Home is the chat list with a search bar on top. A chat opens its notes. On large windows, list and chat show side by side. Models, Tags, Archive, Trash, Statistics, and Settings open from the top bar menu. No bottom navigation bar. |
 
@@ -86,7 +88,8 @@ Sources: [Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), [Can
 | Audio decode | `MediaExtractor` and `MediaCodec` (Opus in Ogg). Output: PCM float, 16 kHz, mono. |
 | Speech | sherpa-onnx Android library. Silero VAD from sherpa-onnx cuts long audio. Cactus Whistle through its C++ engine and JNI. |
 | Translation | ML Kit Translation. |
-| Summary | ML Kit GenAI Summarization (Gemini Nano through AICore). Only on supported devices. |
+| Summary | ML Kit GenAI Summarization (Gemini Nano through AICore). Only on supported devices. ML Kit GenAI runs only while the app is the top foreground app: summaries of notes that come in the background are made when the app opens. |
+| Categories | ONNX Runtime 1.17.1 (the same version as in sherpa-onnx) with multilingual-e5-small. ML Kit Prompt API (Gemini Nano) for the check of unclear notes and the optional summary of grouped notifications. |
 | App lock | `androidx.biometric`, `BIOMETRIC_STRONG or DEVICE_CREDENTIAL`. |
 | Lint | Detekt complexity rules. Copy `C:\dev\lensfx\config\detekt-complexity.yml` and the `detektComplexity` task. |
 | E2E | Compose UI tests and UI Automator on the emulator. One command: `scripts/e2e.ps1` (copy the LensFX pattern). |
@@ -256,7 +259,9 @@ Filter chips and typed operators are the same data. A chip adds its operator to 
 | `Transcript` | noteId, text, normText, language, modelId, wordsJson, edited, translation, normTranslation, translationLanguage, summary, processingMs, createdAt, previousText (one undo level) |
 | `TranscriptFts` | FTS4 over normText, normTranslation, summary |
 | `Word`, `Trigram` | Vocabulary for similar results |
-| `Tag`, `NoteTag` | User tags |
+| `Tag`, `NoteTag` | User tags. A tag with `auto` on is a category (description, sensitivity, alert, hide). A note tag has a source (USER, AUTO, CHECKED), a score and an unclear flag. |
+| `TagExample` | Positive and negative example phrases of a category |
+| `NoteEmbedding` | Cached embedding of each note, for a fast reclassify |
 | `NotificationHint` | id, source, chatKey, chatTitle, isGroup, sender, postedAt, durationMs, usedByNoteId |
 | `InstalledModel` | modelId, bytes, measuredRtf, installedAt |
 
@@ -271,7 +276,7 @@ Filter chips and typed operators are the same data. A chip adds its operator to 
 | Models | Tag chips, model cards (tags, size, RAM, speed on this phone, license), download with progress, set default, delete. |
 | Settings | Expressive segmented groups. Default model, global language, translation target, battery mode, appearance (theme mode as a connected button group, dynamic colors, accent, palette style, pure black), Wi-Fi only downloads, app lock, export, backup, restore, licenses. |
 | Statistics | Minutes transcribed, estimated time saved, notes per chat. |
-| Tags, Archive, Trash | Lists. Trash has restore and "Empty Trash" with confirmation. |
+| Tags, Archive, Trash | Lists. Trash has restore and "Empty Trash" with confirmation. Each tag opens a category sheet: automatic detection, description, examples, sensitivity, alert, hide, and a test field. |
 
 Design rules (from `C:\dev\PassAndroid\docs\research\material-3-expressive-2026.md`):
 - Expressive motion for hero changes only. Standard motion for list actions and settings.

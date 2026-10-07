@@ -47,6 +47,7 @@ fun TagsScreen(onBack: () -> Unit, onSearchTag: (String) -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<TagEdit?>(null) }
     var deleting by remember { mutableStateOf<TagCount?>(null) }
+    var configuring by remember { mutableStateOf<Long?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val takenText = stringResource(R.string.tags_name_taken)
     LaunchedEffect(state.nameTaken) {
@@ -72,6 +73,7 @@ fun TagsScreen(onBack: () -> Unit, onSearchTag: (String) -> Unit) {
                     tag,
                     onOpen = { onSearchTag(searchValue(tag.name)) },
                     onRename = { editing = TagEdit(tag.id, tag.name) },
+                    onConfigure = { configuring = tag.id },
                     onDelete = { deleting = tag },
                 )
             }
@@ -83,6 +85,7 @@ fun TagsScreen(onBack: () -> Unit, onSearchTag: (String) -> Unit) {
             editing = null
         }
     }
+    configuring?.let { id -> CategorySheet(id) { configuring = null } }
     deleting?.let { tag ->
         ConfirmDialog(
             title = stringResource(R.string.tags_delete_title, tag.name),
@@ -101,15 +104,23 @@ fun TagsScreen(onBack: () -> Unit, onSearchTag: (String) -> Unit) {
 private fun searchValue(name: String): String = if (name.any { it.isWhitespace() }) "\"$name\"" else name
 
 @Composable
-private fun TagRow(segment: Segment, tag: TagCount, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun TagRow(segment: Segment, tag: TagCount, onOpen: () -> Unit, onRename: () -> Unit, onConfigure: () -> Unit, onDelete: () -> Unit) {
+    val flags = listOfNotNull(
+        stringResource(R.string.tags_auto).takeIf { tag.auto },
+        stringResource(R.string.tags_alert).takeIf { tag.auto && tag.alert },
+        stringResource(R.string.tags_hide).takeIf { tag.auto && tag.hide },
+    )
     SegmentedRow(
         segment,
         tag.name,
-        pluralStringResource(R.plurals.tags_notes, tag.notes, tag.notes),
+        (listOf(pluralStringResource(R.plurals.tags_notes, tag.notes, tag.notes)) + flags).joinToString(" · "),
         "tag_${tag.id}",
-        R.drawable.ic_label,
+        if (tag.auto) R.drawable.ic_auto_awesome else R.drawable.ic_label,
         trailing = {
             Row {
+                IconButton(onClick = onConfigure, modifier = Modifier.testTag("configure_tag_${tag.id}")) {
+                    Icon(painterResource(R.drawable.ic_tune), stringResource(R.string.category_settings))
+                }
                 IconButton(onClick = onRename, modifier = Modifier.testTag("rename_tag_${tag.id}")) {
                     Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.tags_rename))
                 }

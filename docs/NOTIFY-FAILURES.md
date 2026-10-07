@@ -24,3 +24,14 @@ Scope: `notify/Notifier.kt`, `notify/CopyReceiver`, and the queue notification o
 | N18 | The app lock is on. | The summary has the count and no lines (N5). |
 | N19 | The summary alerts as well as the notes. | Group alert behavior is "children". The channel is silent in any case (N3). |
 
+## Grouped summary written by Gemini Nano
+
+The setting "Summarize grouped notifications" shows only when the phone has AICore. Off is the default.
+
+| ID | Failure | Required behavior |
+|---|---|---|
+| N30 | A chat has 2 or more note notifications and the setting is on. | Gemini Nano writes one short summary of those notes. It replaces the note lines of the group summary (N17). The title and the count stay. |
+| N31 | Gemini Nano is not on the phone, is downloading, or the quota is used up. | Keep the note lines (N17). |
+| N32 | `BACKGROUND_USE_BLOCKED`: ML Kit GenAI runs only when the app is the top foreground app. Notes come while the app is closed. | The group shows the note lines. When the user opens the app, the foreground step writes the summary of each group that is still on screen. |
+| N33 | The user dismissed the group before the app opened. | Post nothing: only active groups get a summary. |
+| N34 | App lock on, or a note of the group has a hiding category. | No summary text: the app lock shows the count only (N18), and a hidden note must not leak through a summary (`docs/CLASSIFY-FAILURES.md` K53). |

@@ -1,5 +1,9 @@
 package dev.lalogo.psstext.notify
 
+import dev.lalogo.psstext.data.db.NoteItem
+import dev.lalogo.psstext.classify.Nano
+import dev.lalogo.psstext.data.db.hiddenBy
+import dev.lalogo.psstext.data.db.Tag
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -25,7 +29,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 /** Transcription notifications (docs/PLAN.md 6.8, docs/NOTIFY-FAILURES.md). */
-class Notifier(private val context: Context, private val db: AppDatabase, private val settings: SettingsRepository) {
+class Notifier(private val context: Context, private val db: AppDatabase, private val settings: SettingsRepository, private val nano: Nano) {
     private val manager = NotificationManagerCompat.from(context)
 
     fun createChannels() {
@@ -33,7 +37,11 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.channel_transcriptions), NotificationManager.IMPORTANCE_LOW))
         nm.deleteNotificationChannel("work")
         nm.createNotificationChannel(NotificationChannel(CHANNEL_WORK, context.getString(R.string.channel_work), NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_ALERTS, context.getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_HIGH))
     }
+
+    /** K51: the user can turn the alert channel off in the system settings. */
+    private fun alertsOn() = manager.getNotificationChannelCompat(CHANNEL_ALERTS)?.importance.let { it != null && it != NotificationManager.IMPORTANCE_NONE }
 
     private fun canPost() = manager.areNotificationsEnabled() &&
         manager.getNotificationChannelCompat(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
@@ -45,19 +53,23 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    suspend fun transcribed(noteId: Long) {
+    /** [categories] are the categories of the first classification: an alert category posts on the alert channel (docs/CLASSIFY-FAILURES.md K50 to K53). */
+    suspend fun transcribed(noteId: Long, categories: List<Tag> = emptyList()) {
         val item = db.notes().item(noteId) ?: return
         val chat = item.note.chatId?.let { db.chats().get(it) }
-        if (chat?.muted == true || !canPost()) return
+        val alert = categories.firstOrNull { it.alert }?.takeIf { alertsOn() }
+        // K50: an alert is the reason to mute the other notes of a chat, so it passes the mute.
+        if ((chat?.muted == true && alert == null) || !canPost()) return
         val prefs = settings.current()
         val locked = prefs.appLock
+        val hidden = item.hiddenBy
         val title = chat?.title ?: context.getString(R.string.no_chat)
         val text = item.transcript?.displayText(context)?.ifBlank { null } ?: context.getString(R.string.no_speech)
-        val shown = if (prefs.notifyText == NotifyText.START) preview(text) else text
-        val header = listOfNotNull(title, item.note.sender?.takeIf { chat?.isGroup == true }).joinToString(" · ")
+        val shown = shownText(text, hidden, prefs.notifyText)
+        val header = listOfNotNull(title, item.note.sender?.takeIf { chat?.isGroup == true }, alert?.name).joinToString(" · ")
         val public = context.getString(R.string.notify_new_from, title)
-        val group = "chat_${chat?.id ?: 0}"
-        val builder = NotificationCompat.Builder(context, CHANNEL)
+        val group = GROUP_PREFIX + (chat?.id ?: 0)
+        val builder = NotificationCompat.Builder(context, if (alert != null) CHANNEL_ALERTS else CHANNEL)
             .setSmallIcon(R.drawable.ic_mic)
             .setContentTitle(header)
             .setGroup(group)
@@ -66,16 +78,23 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
             .setContentIntent(openIntent(noteId, chat?.id))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion(public))
-        // With the app lock on, no notification shows the transcript (docs/PLAN.md section 5).
-        if (locked) {
-            builder.setContentText(public)
-        } else {
-            builder.setContentText(shown).setStyle(NotificationCompat.BigTextStyle().bigText(shown))
+        when {
+            // With the app lock on, no notification shows the transcript (docs/PLAN.md section 5).
+            locked -> builder.setContentText(public)
+            // K53: no text and no Copy or Share action, which would give the text.
+            hidden != null -> builder.setContentText(shown)
+            else -> builder.setContentText(shown).setStyle(NotificationCompat.BigTextStyle().bigText(shown))
                 .addAction(R.drawable.ic_content_copy, context.getString(R.string.action_copy), copyIntent(noteId))
                 .addAction(R.drawable.ic_share, context.getString(R.string.action_share), shareIntent(noteId, text))
         }
         post(noteId.toInt(), builder.build())
         post(SUMMARY_BASE + (chat?.id ?: 0).toInt(), summary(group, title, noteId, locked))
+    }
+
+    private fun shownText(text: String, hidden: Tag?, mode: NotifyText) = when {
+        hidden != null -> context.getString(R.string.notify_hidden, hidden.name)
+        mode == NotifyText.START -> preview(text)
+        else -> text
     }
 
     private fun publicVersion(text: String) = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_mic).setContentTitle(text).build()
@@ -95,8 +114,46 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setAutoCancel(true)
             .setPublicVersion(publicVersion(context.getString(R.string.notify_new_from, title)))
-        if (!locked) builder.setStyle(inbox(ids))
+        if (!locked) {
+            val items = db.notes().items(ids)
+            val written = llmSummary(title, items)
+            if (written != null) builder.setContentText(written).setStyle(NotificationCompat.BigTextStyle().bigText(written)) else builder.setStyle(inbox(items))
+        }
         return builder.build()
+    }
+
+    /**
+     * N30 to N34: Gemini Nano writes one summary of the notes of the group. Null keeps the note lines: setting off, fewer
+     * than 2 notes, a hidden note in the group, or Nano unavailable (in the background it is blocked, N32).
+     */
+    private suspend fun llmSummary(title: String, items: List<NoteItem>): String? {
+        if (items.size < 2 || items.any { it.hiddenBy != null } || !settings.current().nanoSummary) return null
+        val texts = items.sortedBy { it.note.receivedAt }.mapNotNull { item ->
+            item.transcript?.displayText(context)?.ifBlank { null }?.let { listOfNotNull(item.note.sender, it).joinToString(": ") }
+        }
+        return try {
+            nano.summarize(title, texts)
+        } catch (_: Nano.Unavailable) {
+            null
+        }
+    }
+
+    /**
+     * N32: Gemini Nano runs only in the foreground, so the app start writes the summaries of the groups that are still
+     * on screen. A group that the user dismissed is not posted again (N33).
+     */
+    suspend fun refreshGroups() {
+        val prefs = settings.current()
+        if (!prefs.nanoSummary || prefs.appLock || !canPost()) return
+        context.getSystemService(NotificationManager::class.java).activeNotifications
+            .filter { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 && it.notification.group?.startsWith(GROUP_PREFIX) == true }
+            .forEach { sbn ->
+                val group = sbn.notification.group
+                val chatId = group.removePrefix(GROUP_PREFIX).toLongOrNull() ?: return@forEach
+                val latest = activeNoteIds(group).maxOrNull() ?: return@forEach
+                val title = db.chats().get(chatId)?.title ?: context.getString(R.string.no_chat)
+                post(SUMMARY_BASE + chatId.toInt(), summary(group, title, latest, locked = false))
+            }
     }
 
     /** The IDs of the notes that have a notification in [group]. The notification ID is the note ID (N10). */
@@ -104,10 +161,11 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         .filter { it.notification.group == group && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
         .map { it.id.toLong() }
 
-    private suspend fun inbox(ids: List<Long>): NotificationCompat.InboxStyle {
+    private fun inbox(items: List<NoteItem>): NotificationCompat.InboxStyle {
         val style = NotificationCompat.InboxStyle()
-        db.notes().items(ids).sortedByDescending { it.note.receivedAt }.take(MAX_LINES).forEach { item ->
-            val text = item.transcript?.displayText(context)?.ifBlank { null } ?: return@forEach
+        items.sortedByDescending { it.note.receivedAt }.take(MAX_LINES).forEach { item ->
+            val text = item.hiddenBy?.let { context.getString(R.string.notify_hidden, it.name) }
+                ?: item.transcript?.displayText(context)?.ifBlank { null } ?: return@forEach
             style.addLine(listOfNotNull(item.note.sender, preview(text)).joinToString(": "))
         }
         return style
@@ -177,6 +235,8 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
     companion object {
         const val CHANNEL = "transcriptions"
         const val CHANNEL_WORK = "queue"
+        const val CHANNEL_ALERTS = "alerts"
+        private const val GROUP_PREFIX = "chat_"
         const val ACTION_OPEN_NOTE = "dev.lalogo.psstext.action.OPEN_NOTE"
         const val ACTION_DOWNLOAD_MODEL = "dev.lalogo.psstext.action.DOWNLOAD_MODEL"
         const val EXTRA_NOTE = "note_id"

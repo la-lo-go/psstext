@@ -22,7 +22,10 @@ interface ChatDao {
             SUM(CASE WHEN n.id IS NOT NULL AND $NEEDS_ACTION THEN 1 ELSE 0 END) AS actionCount,
             SUM(CASE WHEN n.status = 'FAILED' THEN 1 ELSE 0 END) AS failedCount,
             (SELECT t.text FROM note n2 JOIN transcript t ON t.noteId = n2.id
-                WHERE n2.chatId = c.id AND n2.trashedAt IS NULL ORDER BY n2.receivedAt DESC LIMIT 1) AS lastText
+                WHERE n2.chatId = c.id AND n2.trashedAt IS NULL ORDER BY n2.receivedAt DESC LIMIT 1) AS lastText,
+            (SELECT tg.name FROM note_tag nt JOIN tag tg ON tg.id = nt.tagId
+                WHERE tg.hide = 1 AND nt.noteId = (SELECT n2.id FROM note n2 WHERE n2.chatId = c.id AND n2.trashedAt IS NULL ORDER BY n2.receivedAt DESC LIMIT 1)
+                LIMIT 1) AS lastHiddenBy
         FROM chat c LEFT JOIN note n ON n.chatId = c.id AND n.trashedAt IS NULL
         WHERE c.archived = :archived AND c.mergedInto IS NULL
         GROUP BY c.id
@@ -221,6 +224,16 @@ interface TranscriptDao {
 
     @Query("SELECT * FROM transcript WHERE noteId = :noteId")
     suspend fun get(noteId: Long): Transcript?
+
+    /** docs/ENGINE-FAILURES.md U4: long recent notes with no summary, for the foreground catch-up. */
+    @Query(
+        """
+        SELECT t.* FROM transcript t JOIN note n ON n.id = t.noteId
+        WHERE t.summary IS NULL AND n.durationMs > :minMs AND n.receivedAt > :since AND n.trashedAt IS NULL
+        ORDER BY n.receivedAt DESC LIMIT :limit
+        """,
+    )
+    suspend fun withoutSummary(minMs: Long, since: Long, limit: Int): List<Transcript>
 }
 
 @Dao
@@ -258,11 +271,11 @@ interface ModelDao {
 
 data class QueueCount(val running: Int, val queued: Int)
 
-data class TagCount(val id: Long, val name: String, val notes: Int)
+data class TagCount(val id: Long, val name: String, val notes: Int, val auto: Boolean = false, val alert: Boolean = false, val hide: Boolean = false)
 
 @Dao
 interface TagDao {
-    @Query("SELECT t.id, t.name, COUNT(nt.noteId) AS notes FROM tag t LEFT JOIN note_tag nt ON nt.tagId = t.id GROUP BY t.id ORDER BY t.name COLLATE NOCASE")
+    @Query("SELECT t.id, t.name, t.auto, t.alert, t.hide, COUNT(nt.noteId) AS notes FROM tag t LEFT JOIN note_tag nt ON nt.tagId = t.id GROUP BY t.id ORDER BY t.name COLLATE NOCASE")
     fun observeCounts(): Flow<List<TagCount>>
 
     @Query("SELECT * FROM tag ORDER BY name COLLATE NOCASE")
@@ -285,6 +298,65 @@ interface TagDao {
 
     @Query("DELETE FROM note_tag WHERE noteId = :noteId AND tagId = :tagId")
     suspend fun untag(noteId: Long, tagId: Long)
+
+    @Query("SELECT * FROM tag WHERE id = :id")
+    suspend fun get(id: Long): Tag?
+
+    @Query("SELECT * FROM tag WHERE id = :id")
+    fun observe(id: Long): Flow<Tag?>
+
+    @Update
+    suspend fun update(tag: Tag)
+
+    @Query("SELECT * FROM tag WHERE auto = 1")
+    suspend fun categories(): List<Tag>
+
+    @Query("SELECT * FROM tag_example")
+    suspend fun examples(): List<TagExample>
+
+    @Query("SELECT * FROM tag_example WHERE tagId = :tagId ORDER BY id")
+    fun observeExamples(tagId: Long): Flow<List<TagExample>>
+
+    @Insert
+    suspend fun insertExample(example: TagExample): Long
+
+    @Query("DELETE FROM tag_example WHERE id = :id")
+    suspend fun deleteExample(id: Long)
+
+    @Query("DELETE FROM tag_example WHERE tagId = :tagId AND text = :text AND positive = :positive")
+    suspend fun deleteExample(tagId: Long, text: String, positive: Boolean)
+
+    @Query("SELECT * FROM note_tag WHERE noteId = :noteId")
+    suspend fun noteTags(noteId: Long): List<NoteTag>
+
+    /** K27: AUTO and CHECKED tags of a note whose text changed. USER tags stay. */
+    @Query("DELETE FROM note_tag WHERE noteId = :noteId AND source != 'USER'")
+    suspend fun clearClassified(noteId: Long)
+
+    @Query("DELETE FROM note_tag WHERE noteId = :noteId AND source = 'AUTO'")
+    suspend fun clearAuto(noteId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun tagAll(rows: List<NoteTag>)
+
+    @Query("SELECT * FROM note_tag WHERE unclear = 1")
+    suspend fun unclear(): List<NoteTag>
+
+    @Query("UPDATE note_tag SET source = 'CHECKED', unclear = 0 WHERE noteId = :noteId AND tagId = :tagId")
+    suspend fun confirm(noteId: Long, tagId: Long)
+
+    @Upsert
+    suspend fun saveEmbedding(embedding: NoteEmbedding)
+
+    @Query("SELECT * FROM note_embedding WHERE noteId = :noteId")
+    suspend fun embedding(noteId: Long): NoteEmbedding?
+
+    @Query("SELECT * FROM note_embedding ORDER BY noteId LIMIT :limit OFFSET :offset")
+    suspend fun embeddings(limit: Int, offset: Int): List<NoteEmbedding>
+
+    /** K31: notes with a transcript and no current embedding. */
+    @Query("SELECT t.noteId FROM transcript t JOIN note n ON n.id = t.noteId WHERE n.trashedAt IS NULL AND t.noteId NOT IN (SELECT noteId FROM note_embedding)")
+    suspend fun notEmbedded(): List<Long>
 }
 
 data class SimilarWord(val word: String, val shared: Int)
@@ -318,12 +390,14 @@ interface BackupDao {
     @Query("SELECT * FROM transcript") suspend fun transcripts(): List<Transcript>
     @Query("SELECT * FROM tag") suspend fun tags(): List<Tag>
     @Query("SELECT * FROM note_tag") suspend fun noteTags(): List<NoteTag>
+    @Query("SELECT * FROM tag_example") suspend fun tagExamples(): List<TagExample>
 
     @Insert suspend fun insertChats(items: List<Chat>)
     @Insert suspend fun insertNotes(items: List<VoiceNote>)
     @Insert suspend fun insertTranscripts(items: List<Transcript>)
     @Insert suspend fun insertTags(items: List<Tag>)
     @Insert suspend fun insertNoteTags(items: List<NoteTag>)
+    @Insert suspend fun insertTagExamples(items: List<TagExample>)
 
     @Query("DELETE FROM note_tag") suspend fun clearNoteTags()
     @Query("DELETE FROM tag") suspend fun clearTags()

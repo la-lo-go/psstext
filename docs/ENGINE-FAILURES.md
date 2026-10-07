@@ -76,3 +76,4 @@ All transcription requests go into one unique WorkManager chain, `transcribe-que
 | U1 | Feature not available on the device (no AICore, unsupported language). | Hide the feature. Save no summary. |
 | U2 | Feature downloadable but not downloaded. | Do not download in a job. Save no summary. |
 | U3 | Note shorter than 60 s. | No summary. |
+| U4 | The note comes while the app is closed. ML Kit GenAI runs only when the app is the top foreground app (`BACKGROUND_USE_BLOCKED`), so the job saves no summary. | When the app comes to the front, the foreground step summarizes up to 10 long notes of the last 7 days that have no summary. It stops when the app leaves the front. |

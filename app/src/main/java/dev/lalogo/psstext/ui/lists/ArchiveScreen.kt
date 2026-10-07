@@ -47,7 +47,7 @@ private fun ArchivedRow(segment: Segment, summary: ChatSummary, onOpen: () -> Un
     SegmentedRow(
         segment,
         chat.title,
-        summary.lastText ?: pluralStringResource(R.plurals.archive_notes, summary.noteCount, summary.noteCount),
+        summary.lastHiddenBy?.let { stringResource(R.string.notify_hidden, it) } ?: summary.lastText ?: pluralStringResource(R.plurals.archive_notes, summary.noteCount, summary.noteCount),
         "archive_item_$id",
         leading = { ChatAvatar(chat.title, chat.avatarPath, isGroup = chat.isGroup) },
         trailing = {

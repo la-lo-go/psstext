@@ -1,5 +1,8 @@
 package dev.lalogo.psstext.di
 
+import dev.lalogo.psstext.work.ForegroundCatchUp
+import dev.lalogo.psstext.classify.Nano
+import dev.lalogo.psstext.classify.Categorizer
 import dev.lalogo.psstext.data.NoteRepository
 import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.data.db.AppDatabase
@@ -30,12 +33,15 @@ val appModule = module {
     single { EngineHost(androidContext(), get()) }
     single { Translator() }
     single { Summarizer(androidContext()) }
-    single { Notifier(androidContext(), get(), get()) }
+    single { Nano() }
+    single { Notifier(androidContext(), get(), get(), get()) }
     single { Vocabulary(get<AppDatabase>().vocab()) }
     single { CrashGuard(androidContext()) }
     single { SpeakerSeparator(androidContext(), get()) }
-    single { Transcriber(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { Categorizer(androidContext(), get(), get(), get()) }
+    single { Transcriber(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { SearchEngine(get()) }
+    single { ForegroundCatchUp(get(), get(), get(), get(), get(), get()) }
     single { ModelManager(androidContext(), get(), get(), get()) }
     single { NoteRepository(androidContext(), get(), get()) }
     includes(uiModule)

@@ -190,4 +190,8 @@
     <string name="chat_speakers_chat">Ajuste del chat</string>
     <string name="speaker_banner_text">La separación de voces necesita un modelo (unos %1$s).</string>
     <string name="link_no_app">Ninguna app puede abrir esto</string>
+    <string name="channel_alerts">Alertas</string>
+    <string name="notify_hidden">Nota marcada como %1$s</string>
+    <string name="chat_tag_auto">Añadida automáticamente</string>
+    <string name="chat_hidden_reveal">%1$s: toca para ver</string>
 </resources>

@@ -4,7 +4,10 @@ import dev.lalogo.psstext.data.db.Attribution
 import dev.lalogo.psstext.data.db.Chat
 import dev.lalogo.psstext.data.db.NoteStatus
 import dev.lalogo.psstext.data.db.NoteTag
+import dev.lalogo.psstext.data.db.Sensitivity
 import dev.lalogo.psstext.data.db.Tag
+import dev.lalogo.psstext.data.db.TagExample
+import dev.lalogo.psstext.data.db.TagSource
 import dev.lalogo.psstext.data.db.Transcript
 import dev.lalogo.psstext.data.db.VoiceNote
 import kotlinx.serialization.Serializable
@@ -20,6 +23,7 @@ data class BackupFile(
     val transcripts: List<TranscriptDto> = emptyList(),
     val tags: List<TagDto> = emptyList(),
     val noteTags: List<NoteTagDto> = emptyList(),
+    val tagExamples: List<TagExampleDto> = emptyList(),
 )
 
 @Serializable
@@ -102,16 +106,32 @@ fun Transcript.toDto() = TranscriptDto(
     processingMs, createdAt, previousText, turnsJson,
 )
 
+/** The category fields have defaults: an older backup restores its tags as plain tags (docs/CLASSIFY-FAILURES.md K57). */
 @Serializable
-data class TagDto(val id: Long, val name: String) {
-    fun toEntity() = Tag(id, name)
+data class TagDto(
+    val id: Long,
+    val name: String,
+    val auto: Boolean = false,
+    val description: String = "",
+    val sensitivity: Sensitivity = Sensitivity.MEDIUM,
+    val alert: Boolean = false,
+    val hide: Boolean = false,
+) {
+    fun toEntity() = Tag(id, name, auto, description, sensitivity, alert, hide)
 }
 
-fun Tag.toDto() = TagDto(id, name)
+fun Tag.toDto() = TagDto(id, name, auto, description, sensitivity, alert, hide)
 
 @Serializable
-data class NoteTagDto(val noteId: Long, val tagId: Long) {
-    fun toEntity() = NoteTag(noteId, tagId)
+data class NoteTagDto(val noteId: Long, val tagId: Long, val source: TagSource = TagSource.USER, val score: Float? = null, val unclear: Boolean = false) {
+    fun toEntity() = NoteTag(noteId, tagId, source, score, unclear)
 }
 
-fun NoteTag.toDto() = NoteTagDto(noteId, tagId)
+fun NoteTag.toDto() = NoteTagDto(noteId, tagId, source, score, unclear)
+
+@Serializable
+data class TagExampleDto(val id: Long, val tagId: Long, val text: String, val positive: Boolean) {
+    fun toEntity() = TagExample(id, tagId, text, positive)
+}
+
+fun TagExample.toDto() = TagExampleDto(id, tagId, text, positive)

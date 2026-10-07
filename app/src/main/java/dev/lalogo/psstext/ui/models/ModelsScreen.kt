@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -42,6 +43,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.lalogo.psstext.engine.SPEAKER_PACK_ID
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.ui.components.segmentedItems
 import dev.lalogo.psstext.ui.components.SegmentedCard
@@ -72,7 +74,7 @@ fun ModelsScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(SegmentGap),
         ) {
-            state.speaker?.let { pack -> item(key = "speaker_pack") { SpeakerPackCard(pack, state.wifiOnly, vm::onAction) } }
+            items(state.packs, key = { "pack_${it.model.id}" }) { PackCard(it, state.wifiOnly, vm::onAction) }
             item { FilterChips(state, vm::onAction, Modifier.padding(bottom = 10.dp)) }
             if (state.cards.isEmpty()) item { EmptyState(R.drawable.ic_memory, stringResource(R.string.models_empty)) }
             segmentedItems(state.cards, key = { it.model.id }) { seg, card -> ModelCardView(seg, card, state.wifiOnly, vm::onAction) }
@@ -129,21 +131,25 @@ private fun LanguageChip(languages: List<String>, selected: String?, onSelect: (
     }
 }
 
-/** The speaker model pack (docs/DIARIZATION.md). It sits above the speech models: it is an add-on, not a choice between models. */
+/**
+ * An add-on pack: speaker separation (docs/DIARIZATION.md) or note categories (docs/CLASSIFY-FAILURES.md). It sits above
+ * the speech models: it is an add-on, not a choice between models.
+ */
 @Composable
-private fun SpeakerPackCard(card: ModelCard, wifiOnly: Boolean, onAction: (ModelsAction) -> Unit) {
+private fun PackCard(card: ModelCard, wifiOnly: Boolean, onAction: (ModelsAction) -> Unit) {
+    val speaker = card.model.id == SPEAKER_PACK_ID
     val context = LocalContext.current
     val id = card.model.id
     Surface(Modifier.fillMaxWidth().padding(bottom = 10.dp).testTag("model_$id"), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.tertiaryContainer) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(painterResource(R.drawable.ic_group), null)
-                Text(stringResource(R.string.speaker_pack_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Icon(painterResource(if (speaker) R.drawable.ic_group else R.drawable.ic_label), null)
+                Text(stringResource(if (speaker) R.string.speaker_pack_title else R.string.classifier_pack_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (card.installed) {
                     Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.models_installed), Modifier.testTag("installed_$id"), tint = MaterialTheme.colorScheme.primary)
                 }
             }
-            Text(stringResource(R.string.speaker_pack_body), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(if (speaker) R.string.speaker_pack_body else R.string.classifier_pack_body), style = MaterialTheme.typography.bodyMedium)
             Text(
                 stringResource(R.string.models_download_size, Formatter.formatShortFileSize(context, card.model.downloadBytes)) + " · " + stringResource(R.string.models_license, card.model.license),
                 style = MaterialTheme.typography.bodySmall,

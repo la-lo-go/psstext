@@ -20,7 +20,10 @@ import dev.lalogo.psstext.engine.Catalog
 import dev.lalogo.psstext.engine.CatalogModel
 import dev.lalogo.psstext.engine.EngineHost
 import dev.lalogo.psstext.engine.ModelFile
+import dev.lalogo.psstext.engine.CLASSIFIER_PACK_ID
 import dev.lalogo.psstext.engine.SPEAKER_PACK_ID
+import dev.lalogo.psstext.classify.Presets
+import dev.lalogo.psstext.classify.ReclassifyWorker
 import dev.lalogo.psstext.engine.modelDir
 import dev.lalogo.psstext.work.CrashGuard
 import dev.lalogo.psstext.work.TranscribeScheduler
@@ -183,6 +186,13 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         // The speaker pack is no speech model: no speed test, no default, and no note waits for it (docs/DIARIZATION.md S1).
         if (model.id == SPEAKER_PACK_ID) {
             guard.speakersDisabled = false
+            return
+        }
+        // The category pack: a new download turns classification on again and classifies the notes (docs/CLASSIFY-FAILURES.md K5).
+        if (model.id == CLASSIFIER_PACK_ID) {
+            guard.classifyDisabled = false
+            Presets.ensure(applicationContext, db, settings)
+            ReclassifyWorker.all(applicationContext)
             return
         }
         val rtf = measureOnce(model)

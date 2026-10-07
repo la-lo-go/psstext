@@ -1,5 +1,6 @@
 package dev.lalogo.psstext.work
 
+import dev.lalogo.psstext.classify.Categorizer
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
@@ -57,6 +58,7 @@ class Transcriber(
     private val vocabulary: Vocabulary,
     private val guard: CrashGuard,
     private val separator: SpeakerSeparator,
+    private val categorizer: Categorizer,
 ) {
     private class Failed(val kind: String, val missing: Boolean = false) : Exception(kind)
 
@@ -108,6 +110,8 @@ class Transcriber(
             CrashPhase.TRANSLATE -> guard.translationDisabled = true
             // The note stays queued: it gets a transcript with no speaker labels (docs/DIARIZATION.md S3).
             CrashPhase.DIARIZE -> guard.speakersDisabled = true
+            // The transcript is saved. The note just has no category (docs/CLASSIFY-FAILURES.md K5).
+            CrashPhase.CLASSIFY -> guard.classifyDisabled = true
         }
     }
 
@@ -134,7 +138,9 @@ class Transcriber(
         }
         // The transcript is safe in the database before the ML Kit native code runs (docs/ENGINE-FAILURES.md T5).
         guard.around(note.id, CrashPhase.TRANSLATE) { enrich(t, chat, samples) }
-        notifier.transcribed(note.id)
+        // The original text: the model is multilingual (docs/CLASSIFY-FAILURES.md K28). Only this first pass can alert (K34).
+        val matches = categorizer.classifyNote(note.id, t.text)
+        notifier.transcribed(note.id, matches.map { it.tag })
     }
 
     /** Decode, recognize and save. Returns the transcript and the sample count. */

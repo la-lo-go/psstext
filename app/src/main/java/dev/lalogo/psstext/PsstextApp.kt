@@ -12,6 +12,7 @@ import dev.lalogo.psstext.ingest.ScanScheduler
 import dev.lalogo.psstext.models.ModelManager
 import dev.lalogo.psstext.notify.Notifier
 import dev.lalogo.psstext.retention.Retention
+import dev.lalogo.psstext.work.ForegroundCatchUp
 import dev.lalogo.psstext.work.TranscribeScheduler
 import dev.lalogo.psstext.work.Transcriber
 import kotlinx.coroutines.CoroutineScope
@@ -46,8 +47,14 @@ class PsstextApp : Application() {
         // docs/INGEST-FAILURES.md C10, C16: the periodic scan of call recordings exists while a calls folder is granted.
         scope.launch { ScanScheduler.setPeriodic(this@PsstextApp, Sources.CALLS_ID in get<SettingsRepository>().current().grants) }
         // docs/PLAN.md 6.2 step 6: a scan each time the app comes to the front finds notes of missed notifications.
+        // docs/CLASSIFY-FAILURES.md K42: Gemini Nano works only in the foreground, so its work runs while the app is on screen.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = ScanScheduler.enqueue(this@PsstextApp)
+            override fun onStart(owner: LifecycleOwner) {
+                ScanScheduler.enqueue(this@PsstextApp)
+                get<ForegroundCatchUp>().start()
+            }
+
+            override fun onStop(owner: LifecycleOwner) = get<ForegroundCatchUp>().stop()
         })
     }
 }

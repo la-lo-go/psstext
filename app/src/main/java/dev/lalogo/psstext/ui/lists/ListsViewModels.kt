@@ -1,5 +1,13 @@
 package dev.lalogo.psstext.ui.lists
 
+import dev.lalogo.psstext.models.ModelManager
+import dev.lalogo.psstext.engine.Catalog
+import dev.lalogo.psstext.engine.CLASSIFIER_PACK_ID
+import dev.lalogo.psstext.data.db.TagExample
+import dev.lalogo.psstext.data.db.AppDatabase
+import dev.lalogo.psstext.classify.ReclassifyWorker
+import dev.lalogo.psstext.classify.Categorizer
+import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,11 +24,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
 val listsModule = module {
     viewModelOf(::TagsViewModel)
+    viewModel { (tagId: Long) -> CategoryViewModel(tagId, get(), get(), get(), get()) }
     viewModelOf(::ArchiveViewModel)
     viewModelOf(::TrashViewModel)
 }
@@ -100,5 +110,69 @@ class TrashViewModel(private val repo: NoteRepository) : ViewModel() {
                 viewModelScope.launch { repo.emptyTrash() }
             }
         }
+    }
+}
+
+data class CategoryUiState(
+    val tag: Tag? = null,
+    val examples: List<TagExample> = emptyList(),
+    val packInstalled: Boolean = false,
+    val packDownloading: Boolean = false,
+    val packBytes: Long = 0,
+    /** The score of the test phrase and the threshold of the sensitivity, or null. */
+    val test: Pair<Float, Float>? = null,
+)
+
+/**
+ * The category editor (docs/CLASSIFY-FAILURES.md). It edits the tag row directly, as the chat settings sheet does.
+ * A change marks the category dirty. Closing the sheet then classifies all notes again once (K29).
+ */
+class CategoryViewModel(
+    private val tagId: Long,
+    private val db: AppDatabase,
+    private val categorizer: Categorizer,
+    private val manager: ModelManager,
+    private val catalog: Catalog,
+) : ViewModel() {
+    private val test = MutableStateFlow<Pair<Float, Float>?>(null)
+    private var dirty = false
+
+    val state: StateFlow<CategoryUiState> = combine(
+        db.tags().observe(tagId), db.tags().observeExamples(tagId), db.models().observe(), manager.observe(), test,
+    ) { tag, examples, installed, downloads, t ->
+        CategoryUiState(
+            tag, examples, installed.any { it.modelId == CLASSIFIER_PACK_ID }, downloads[CLASSIFIER_PACK_ID] != null, catalog.classifier.downloadBytes, t,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), CategoryUiState())
+
+    fun update(change: (Tag) -> Tag) = viewModelScope.launch {
+        val tag = db.tags().get(tagId) ?: return@launch
+        db.tags().update(change(tag))
+        dirty = true
+    }
+
+    fun addExample(text: String, positive: Boolean = true) = viewModelScope.launch {
+        val clean = text.trim().ifEmpty { return@launch }
+        db.tags().insertExample(TagExample(tagId = tagId, text = clean, positive = positive))
+        dirty = true
+    }
+
+    fun deleteExample(id: Long) = viewModelScope.launch {
+        db.tags().deleteExample(id)
+        dirty = true
+    }
+
+    /** The draft description is not saved yet while the user types, so the test takes it as an argument. */
+    fun test(text: String, description: String) = viewModelScope.launch {
+        val s = state.value
+        val tag = s.tag ?: return@launch
+        test.value = categorizer.test(text, description, s.examples.filter { it.positive }.map { it.text }, tag.sensitivity)
+    }
+
+    fun download() = viewModelScope.launch { manager.download(CLASSIFIER_PACK_ID, allowMetered = false) }
+
+    fun close(context: Context) {
+        if (dirty) ReclassifyWorker.all(context)
+        dirty = false
     }
 }

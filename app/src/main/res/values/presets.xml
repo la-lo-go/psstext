@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Preset categories (docs/CLASSIFY-FAILURES.md K33). They are made once, in the UI language, and the user can change or delete them. -->
+<resources>
+    <string name="preset_urgent">Urgent</string>
+    <string name="preset_urgent_description">Someone needs help or an answer right now: an emergency, an accident, or something to do today.</string>
+    <string-array name="preset_urgent_examples">
+        <item>Call me as soon as you can, it is urgent</item>
+        <item>Something happened, I need you to come now</item>
+        <item>I am at the hospital</item>
+        <item>Please answer, it is important</item>
+        <item>My car broke down on the motorway, come and get me</item>
+        <item>We need to decide this before tonight</item>
+        <item>Hurry, they close in ten minutes</item>
+        <item>Come now, I cannot do this alone</item>
+        <item>I need the money today, no excuses</item>
+        <item>Check your phone when you can, it is serious</item>
+        <item>The baby is sick, can you leave work early?</item>
+        <item>Help, I am locked in</item>
+        <item>It has to be now, not tomorrow</item>
+        <item>Text me when you get there, I am worried</item>
+    </string-array>
+    <string name="preset_sensitive">Sensitive</string>
+    <string name="preset_sensitive_description">Hard content that can hurt to read: death, violence, self-harm, abuse or a serious illness.</string>
+    <string-array name="preset_sensitive_examples">
+        <item>My grandfather died this morning</item>
+        <item>They diagnosed her with cancer</item>
+        <item>He hit me again</item>
+        <item>Sometimes I think about hurting myself</item>
+        <item>There was an accident and people are badly hurt</item>
+        <item>They found the body yesterday</item>
+        <item>He is in hospital and the doctors do not know if he will make it</item>
+        <item>He followed me home and I was so scared</item>
+        <item>A kid was hit by a car outside the school</item>
+        <item>My aunt is in palliative care</item>
+        <item>He said he would kill me</item>
+        <item>I lost the baby</item>
+        <item>A colleague took his own life</item>
+        <item>They bully me at school every day</item>
+    </string-array>
+    <string name="preset_sad">Sad</string>
+    <string name="preset_sad_description">The person is sad, down, crying or going through a bad moment.</string>
+    <string-array name="preset_sad_examples">
+        <item>I am so sad, I do not know what to do</item>
+        <item>Today was a horrible day, I cannot take it anymore</item>
+        <item>I miss you so much</item>
+        <item>I feel very lonely lately</item>
+        <item>I cannot stop crying</item>
+        <item>Everything is going wrong again</item>
+        <item>I feel down, nothing works out for me</item>
+        <item>I feel like a failure</item>
+        <item>I have no energy for anything today</item>
+        <item>She left me and I am devastated</item>
+        <item>Nobody understands me</item>
+        <item>I am feeling low, sorry I did not reply</item>
+        <item>All of this hurts so much</item>
+        <item>I do not even know why I keep trying</item>
+    </string-array>
+</resources>

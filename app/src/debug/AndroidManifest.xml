@@ -14,5 +14,11 @@
                 <action android:name="dev.lalogo.psstext.debug.RETENTION" />
             </intent-filter>
         </receiver>
+        <!-- Debug only: E2E-CLASSIFY scores the labeled corpus inside the app (docs/CLASSIFY-FAILURES.md). -->
+        <receiver android:name=".debug.ClassifyBenchmarkReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="dev.lalogo.psstext.debug.CLASSIFY_BENCHMARK" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

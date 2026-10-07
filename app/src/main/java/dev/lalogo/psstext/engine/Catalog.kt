@@ -33,10 +33,13 @@ data class CatalogModel(
 }
 
 @Serializable
-private data class CatalogFile(val version: Int, val models: List<CatalogModel>, val speaker: CatalogModel? = null)
+private data class CatalogFile(val version: Int, val models: List<CatalogModel>, val speaker: CatalogModel? = null, val classifier: CatalogModel? = null)
 
 /** The id of the speaker model pack (docs/DIARIZATION.md section 3). It is not a speech model: the resolver never sees it. */
 const val SPEAKER_PACK_ID = "speaker-separation"
+
+/** The id of the note category pack (docs/CLASSIFY-FAILURES.md K2). It is not a speech model: the resolver never sees it. */
+const val CLASSIFIER_PACK_ID = "classifier-e5"
 
 class Catalog(context: Context) {
     private val file: CatalogFile =
@@ -48,7 +51,10 @@ class Catalog(context: Context) {
     /** The speaker model pack: two small files for speaker separation. */
     val speaker: CatalogModel = file.speaker ?: error("catalog.json has no speaker pack")
 
-    fun get(id: String?): CatalogModel? = models.firstOrNull { it.id == id } ?: speaker.takeIf { it.id == id }
+    /** The note category pack: the multilingual-e5-small embedding model and its tokenizer. */
+    val classifier: CatalogModel = file.classifier ?: error("catalog.json has no classifier pack")
+
+    fun get(id: String?): CatalogModel? = models.firstOrNull { it.id == id } ?: listOf(speaker, classifier).firstOrNull { it.id == id }
 
     val suggested: CatalogModel? get() = models.firstOrNull { it.suggested }
 }

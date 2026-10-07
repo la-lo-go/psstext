@@ -1,5 +1,10 @@
 package dev.lalogo.psstext.ui.chat
 
+import androidx.compose.foundation.layout.ColumnScope
+import dev.lalogo.psstext.data.db.hiddenBy
+import dev.lalogo.psstext.data.db.TagSource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.blur
 import dev.lalogo.psstext.ui.components.rememberSmartLinks
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -584,15 +589,26 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
                 // other lines use the full width, under the button.
                 Box(Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NoteText(item, words, host.player, host.find, MENU_GAP)
-                        if (note.id in state.summarizing) Summarizing(note.id)
-                        t?.summary?.let { Summary(note.id, it, host.find) }
+                        HiddenText(item) {
+                            NoteText(item, words, host.player, host.find, MENU_GAP)
+                            if (note.id in state.summarizing) Summarizing(note.id)
+                            t?.summary?.let { Summary(note.id, it, host.find) }
+                        }
                         if (note.usedFallbackModel && t != null) {
                             Text(stringResource(R.string.chat_used_model, state.modelNames[t.modelId] ?: t.modelId), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (item.tags.isNotEmpty()) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                item.tags.forEach { tag -> SuggestionChip(onClick = { host.dialog(DialogKind.TAGS, note.id) }, label = { Text(tag.name) }) }
+                                item.tags.forEach { tag ->
+                                    // An automatic category has a mark. The tags dialog removes it, and that teaches the category (K25).
+                                    val auto = item.tagLinks.any { it.tagId == tag.id && it.source != TagSource.USER }
+                                    SuggestionChip(
+                                        onClick = { host.dialog(DialogKind.TAGS, note.id) },
+                                        label = { Text(tag.name) },
+                                        icon = if (auto) ({ Icon(painterResource(R.drawable.ic_auto_awesome), stringResource(R.string.chat_tag_auto), Modifier.size(16.dp)) }) else null,
+                                        modifier = Modifier.testTag("note_tag_${note.id}_${tag.id}"),
+                                    )
+                                }
                             }
                         }
                     }
@@ -603,6 +619,36 @@ private fun NoteBubble(item: NoteItem, state: ChatUiState, host: NoteHost) {
         }
     }
 }
+
+/**
+ * A note with a hiding category shows its text blurred under "<category>: tap to show" (docs/CLASSIFY-FAILURES.md K54).
+ * The text shows for this screen visit only. The cover takes the taps, so links do not open before (docs/LINKS-FAILURES.md L9).
+ */
+@Composable
+private fun HiddenText(item: NoteItem, content: @Composable ColumnScope.() -> Unit) {
+    val hidden = item.hiddenBy
+    var shown by remember(item.note.id) { mutableStateOf(false) }
+    if (hidden == null || shown) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+        return
+    }
+    Box {
+        Column(Modifier.blur(HIDE_BLUR).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+        Surface(
+            onClick = { shown = true },
+            modifier = Modifier.align(Alignment.Center).testTag("note_reveal_${item.note.id}"),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(painterResource(R.drawable.ic_visibility), null, Modifier.size(18.dp))
+                Text(stringResource(R.string.chat_hidden_reveal, hidden.name), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+private val HIDE_BLUR = 10.dp
 
 @Composable
 private fun NoteStatusBlock(item: NoteItem, state: ChatUiState, host: NoteHost) {

@@ -19,6 +19,9 @@ kotlinx-serialization = "1.9.0"
 mlkit-translate = "17.0.3"
 mlkit-language-id = "17.0.6"
 mlkit-genai-summarization = "1.0.0-beta1"
+mlkit-genai-prompt = "1.0.0-beta4"
+# Same version as the libonnxruntime.so inside the sherpa-onnx AAR: the app keeps one copy for both (docs/CLASSIFY-FAILURES.md K1).
+onnxruntime = "1.17.1"
 detekt = "1.23.8"
 test-ext-junit = "1.3.0"
 test-runner = "1.7.0"
@@ -55,6 +58,8 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkit-translate" }
 mlkit-language-id = { module = "com.google.mlkit:language-id", version.ref = "mlkit-language-id" }
 mlkit-genai-summarization = { module = "com.google.mlkit:genai-summarization", version.ref = "mlkit-genai-summarization" }
+mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkit-genai-prompt" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 detekt-cli = { module = "io.gitlab.arturbosch.detekt:detekt-cli", version.ref = "detekt" }
 test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "test-ext-junit" }
 test-runner = { module = "androidx.test:runner", version.ref = "test-runner" }

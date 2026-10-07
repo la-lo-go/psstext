@@ -80,6 +80,9 @@ android {
         }
     }
 
+    // sherpa-onnx and onnxruntime-android both carry libonnxruntime.so 1.17.1. One copy serves both (docs/CLASSIFY-FAILURES.md K1).
+    packaging.jniLibs.pickFirsts += "**/libonnxruntime.so"
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -170,6 +173,8 @@ dependencies {
     implementation(libs.mlkit.translate)
     implementation(libs.mlkit.language.id)
     implementation(libs.mlkit.genai.summarization)
+    implementation(libs.mlkit.genai.prompt)
+    implementation(libs.onnxruntime.android)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
     androidTestImplementation(libs.core.ktx)

@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.Sources
+import dev.lalogo.psstext.data.db.hiddenBy
 import dev.lalogo.psstext.data.db.ActionCount
 import dev.lalogo.psstext.data.db.Chat
 import dev.lalogo.psstext.data.db.ChatSummary
@@ -409,7 +410,7 @@ private fun ChatRow(s: ChatSummary, segment: Segment, selected: Boolean, actions
         SegmentedChatRow(
             segment,
             s.chat.title,
-            s.lastText ?: stringResource(R.string.home_no_text),
+            s.lastHiddenBy?.let { stringResource(R.string.notify_hidden, it) } ?: s.lastText ?: stringResource(R.string.home_no_text),
             selected,
             leading = { ChatAvatar(s.chat.title, s.chat.avatarPath, isGroup = s.chat.isGroup, size = AVATAR_SIZE) },
             trailing = { RowTrailing(s.lastAt?.let { shortTime(context, it) }, ActionCount(s.actionCount, s.failedCount), s.chat.pinned) },
@@ -573,7 +574,8 @@ private fun LazyListScope.similarItems(result: SearchResult, onOpen: (NoteItem) 
 private fun ResultRow(item: NoteItem, parsed: ParsedQuery, chatTitle: String?, onOpen: (NoteItem) -> Unit) {
     val context = LocalContext.current
     val style = highlightStyle()
-    val text = remember(item.transcript, parsed) { item.transcript?.let { resultText(it, parsed) } }
+    val hidden = item.hiddenBy?.let { stringResource(R.string.notify_hidden, it.name) }
+    val text = remember(item.transcript, parsed, hidden) { hidden?.let { it to emptyList() } ?: item.transcript?.let { resultText(it, parsed) } }
     val meta = listOfNotNull(chatTitle, item.note.sender, shortTime(context, item.note.receivedAt), duration(item.note.durationMs)).joinToString(" · ")
     ListItem(
         headlineContent = {

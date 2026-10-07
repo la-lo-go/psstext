@@ -62,7 +62,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
                 format = FORMAT, version = VERSION, createdAt = System.currentTimeMillis(),
                 chats = dao.chats().map { it.toDto() }, notes = dao.notes().map { it.toDto() },
                 transcripts = dao.transcripts().map { it.toDto() }, tags = dao.tags().map { it.toDto() },
-                noteTags = dao.noteTags().map { it.toDto() },
+                noteTags = dao.noteTags().map { it.toDto() }, tagExamples = dao.tagExamples().map { it.toDto() },
             )
         }
         write(uri, json.encodeToString(BackupFile.serializer(), file))
@@ -125,6 +125,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
         dao.insertTranscripts(file.transcripts.map { it.toEntity() })
         dao.insertTags(file.tags.map { it.toEntity() })
         dao.insertNoteTags(file.noteTags.map { it.toEntity() })
+        dao.insertTagExamples(file.tagExamples.map { it.toEntity() })
     }
 
     /** B23, B24. */
