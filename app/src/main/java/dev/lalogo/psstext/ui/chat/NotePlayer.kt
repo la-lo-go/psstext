@@ -1,5 +1,10 @@
 package dev.lalogo.psstext.ui.chat
 
+import dev.lalogo.psstext.ui.components.linkTaps
+import dev.lalogo.psstext.ui.components.linkStyle
+import dev.lalogo.psstext.ui.components.at
+import dev.lalogo.psstext.ui.components.addLinks
+import dev.lalogo.psstext.ui.components.SmartLink
 import android.content.Context
 import android.media.MediaPlayer
 import android.media.PlaybackParams
@@ -310,8 +315,12 @@ fun WordText(
     firstLineGap: Dp = 0.dp,
     onTextLayout: (TextLayoutResult) -> Unit = {},
     extraStyles: List<AnnotatedString.Range<SpanStyle>> = emptyList(),
+    links: List<SmartLink> = emptyList(),
 ) {
     val style = highlightStyle()
+    val link = linkStyle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val seek by rememberUpdatedState(onSeek)
     val current = currentWord(words, positionMs)
     // One plain text and one tap handler. A link for each word made Compose build a path for each word on every frame,
@@ -319,9 +328,10 @@ fun WordText(
     val ranges = remember(text, words) { alignWords(text, words) }
     val word = ranges.getOrNull(current)
     val colors = MaterialTheme.colorScheme
-    val annotated = remember(text, word, style, find, extraStyles, colors) {
+    val annotated = remember(text, word, style, find, extraStyles, colors, links, link) {
         buildAnnotatedString {
             append(text)
+            addLinks(links, link)
             word?.let {
                 addStyle(SpanStyle(color = colors.onSurfaceVariant.copy(alpha = UPCOMING_ALPHA)), it.last + 1, text.length)
                 addStyle(SpanStyle(color = colors.onPrimaryContainer), it.first, it.last + 1)
@@ -340,9 +350,11 @@ fun WordText(
             pill.value.takeIf { word != null && it != Rect.Zero }?.let {
                 drawRoundRect(colors.primaryContainer, Offset(it.left - pad, it.top), Size(it.width + 2 * pad, it.height), CornerRadius(it.height / 2))
             }
-        }.pointerInput(text, words) {
+        }.pointerInput(text, words, links) {
             detectTapGestures { point ->
                 val offset = layout?.getOffsetForPosition(point) ?: return@detectTapGestures
+                // A tap on a link opens it; a tap on other words seeks (docs/LINKS-FAILURES.md L6).
+                links.at(offset)?.let { scope.launch { it.open(context) }; return@detectTapGestures }
                 val i = ranges.indexOfLast { it != null && it.first <= offset }
                 if (i >= 0) seek((words[i].s * MS_PER_S).toLong())
             }
@@ -414,9 +426,12 @@ private fun AnnotatedString.breakFirstLine(measurer: TextMeasurer, style: TextSt
 
 /** A text with the first-line gap. */
 @Composable
-fun GapText(text: AnnotatedString, gap: Dp, modifier: Modifier, style: TextStyle, onTextLayout: (TextLayoutResult) -> Unit) {
-    val gapped = rememberFirstLineGap(text, gap, style)
-    Text(gapped.text, modifier, style = style, onTextLayout = { gapped.onLayout(it); onTextLayout(it) })
+fun GapText(text: AnnotatedString, gap: Dp, modifier: Modifier, style: TextStyle, onTextLayout: (TextLayoutResult) -> Unit, links: List<SmartLink> = emptyList()) {
+    val link = linkStyle()
+    val linked = remember(text, links, link) { if (links.isEmpty()) text else buildAnnotatedString { append(text); addLinks(links, link) } }
+    val gapped = rememberFirstLineGap(linked, gap, style)
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(gapped.text, modifier.linkTaps(links) { layout }, style = style, onTextLayout = { layout = it; gapped.onLayout(it); onTextLayout(it) })
 }
 
 private const val MS_PER_S = 1000f

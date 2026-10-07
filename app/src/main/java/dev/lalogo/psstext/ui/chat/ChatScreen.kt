@@ -1,5 +1,6 @@
 package dev.lalogo.psstext.ui.chat
 
+import dev.lalogo.psstext.ui.components.rememberSmartLinks
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -789,7 +790,7 @@ private fun NoteText(item: NoteItem, words: List<TimedWord>?, player: ChatPlayer
     }
     var open by rememberSaveable(id) { mutableStateOf(false) }
     Collapsible("translation_expand_$id", force = searching) { onLayout ->
-        GapText(found(translation, find), gap, Modifier.testTag("note_translation_$id"), bodyLarge, onLayout)
+        GapText(found(translation, find), gap, Modifier.testTag("note_translation_$id"), bodyLarge, onLayout, rememberSmartLinks(translation))
     }
     TextButton(onClick = { open = !open }, modifier = Modifier.testTag("note_original_$id")) {
         Icon(painterResource(R.drawable.ic_translate), null, Modifier.size(18.dp))
@@ -813,13 +814,14 @@ private fun PlainBody(note: VoiceNote, text: String, words: List<TimedWord>?, pl
     val starts = remember(text, words) { words?.let { alignWords(text, it) } }
     // Changes once for each word, not at each tick of the player.
     val focus by remember(words, player, id) { derivedStateOf { words?.let { starts?.getOrNull(currentWord(it, player.positionOf(id)))?.first } ?: -1 } }
+    val links = rememberSmartLinks(text)
     Collapsible("note_expand_$id", force = searching, focus = focus) { onLayout ->
         val tag = Modifier.testTag("note_text_$id")
         if (words != null) {
             val position by rememberPosition(player, id)
-            WordText(text, words, position, { player.seekTo(note, it, play = true) }, tag, find, firstGap, onLayout)
+            WordText(text, words, position, { player.seekTo(note, it, play = true) }, tag, find, firstGap, onLayout, links = links)
         } else {
-            GapText(found(text, find), firstGap, tag, MaterialTheme.typography.bodyLarge, onLayout)
+            GapText(found(text, find), firstGap, tag, MaterialTheme.typography.bodyLarge, onLayout, links)
         }
     }
 }

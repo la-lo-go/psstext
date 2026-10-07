@@ -189,4 +189,5 @@
     <string name="chat_speakers_n">%d personas</string>
     <string name="chat_speakers_chat">Ajuste del chat</string>
     <string name="speaker_banner_text">La separación de voces necesita un modelo (unos %1$s).</string>
+    <string name="link_no_app">Ninguna app puede abrir esto</string>
 </resources>

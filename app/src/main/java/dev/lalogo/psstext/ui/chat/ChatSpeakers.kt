@@ -1,5 +1,6 @@
 package dev.lalogo.psstext.ui.chat
 
+import dev.lalogo.psstext.ui.components.rememberSmartLinks
 import android.text.format.Formatter
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -106,11 +107,12 @@ internal fun TurnsBody(note: VoiceNote, turns: List<Turn>, words: List<TimedWord
             }
         }
     }
+    val links = rememberSmartLinks(layout.text)
     Collapsible("note_expand_$id", force = force, focus = focus) { onLayout ->
         val position by rememberPosition(player, id)
         val seek: (Long) -> Unit = { player.seekTo(note, it, play = true) }
         val tag = Modifier.testTag("note_text_$id")
-        if (words != null) WordText(layout.text, words, position, seek, tag, find, firstGap, onLayout, styles) else TurnText(layout, position, seek, tag, find, firstGap, onLayout, styles)
+        if (words != null) WordText(layout.text, words, position, seek, tag, find, firstGap, onLayout, styles, links) else TurnText(layout, position, seek, tag, find, firstGap, onLayout, styles)
     }
 }
 
