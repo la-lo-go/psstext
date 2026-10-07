@@ -48,8 +48,8 @@ import dev.lalogo.psstext.ui.theme.accentSeeds
 import dev.lalogo.psstext.ui.theme.generatedScheme
 
 /**
- * Theme mode, wallpaper colors, accent seed, palette style and pure black. The accent and style rows show only while
- * wallpaper colors are off: they have no effect then. Pure black shows only when the dark theme can be active.
+ * Theme mode, dynamic colors, accent seed, palette style and pure black. The accent and style rows show only while
+ * dynamic colors are off: they have no effect then. Pure black shows only when the dark theme can be active.
  */
 @Composable
 fun AppearanceSection(appearance: Appearance, onAction: (SettingsAction) -> Unit) {

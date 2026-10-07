@@ -179,7 +179,7 @@
     <string name="settings_deleted_all">Se han borrado todos los chats</string>
     <string name="settings_models">Modelos</string>
     <string name="settings_section_appearance">Apariencia</string>
-    <string name="settings_dynamic_color">Colores del fondo de pantalla</string>
+    <string name="settings_dynamic_color">Colores dinámicos</string>
     <string name="settings_accent">Color de acento</string>
     <string name="settings_accent_brand">Verde azulado de Psstext</string>
     <string name="settings_color_style">Estilo de paleta</string>

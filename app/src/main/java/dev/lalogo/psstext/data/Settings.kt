@@ -23,7 +23,7 @@ enum class NotifyText { START, FULL }
 /** Palette styles of the color generator. Used only when [Appearance.dynamicColor] is off. */
 enum class ColorStyle { TONAL_SPOT, VIBRANT, EXPRESSIVE, RAINBOW, FRUIT_SALAD, CONTENT, FIDELITY, NEUTRAL, MONOCHROME }
 
-/** [accent] null is the brand color. Wallpaper colors win while [dynamicColor] is on; the stored accent stays for later. */
+/** [accent] null is the brand color. Dynamic colors win while [dynamicColor] is on; the stored accent stays for later. */
 data class Appearance(
     val mode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,

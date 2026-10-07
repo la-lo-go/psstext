@@ -78,7 +78,7 @@ Sources: [Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), [Can
 | Build | JDK 17, Gradle 9.5, AGP 9.3, built-in Kotlin, Kotlin DSL, version catalog. Copy the versions from `C:\dev\lensfx\gradle\libs.versions.toml` and `C:\dev\PassAndroid\gradle\libs.versions.toml`. |
 | SDK | `minSdk 31`, `compileSdk 37`, `targetSdk 36`. |
 | UI | Compose BOM `2026.08.00`, Material 3 `1.5.0-alpha27` (pinned), Material 3 Adaptive `1.3.0`, Navigation 3 `1.1.x`. App-owned Material Symbols vector drawables. Do not use `material-icons-extended`. |
-| Theme | `MaterialExpressiveTheme`, `MotionScheme.expressive()`. Use the same shape set as LensFX: 12, 20, 28 dp. Theme manager from PassTick: theme mode (system, light, dark), wallpaper colors (on by default), accent seed and palette style (MaterialKolor, used when wallpaper colors are off), pure black for OLED. The app gives the theme mode to the system with `UiModeManager.setApplicationNightMode`, so the splash screen and the window background follow it. |
+| Theme | `MaterialExpressiveTheme`, `MotionScheme.expressive()`. Use the same shape set as LensFX: 12, 20, 28 dp. Theme manager from PassTick: theme mode (system, light, dark), dynamic colors (on by default), accent seed and palette style (MaterialKolor, used when dynamic colors are off), pure black for OLED. The app gives the theme mode to the system with `UiModeManager.setApplicationNightMode`, so the splash screen and the window background follow it. |
 | DI | Koin. |
 | Database | Room with an FTS4 table and a trigram table (section 8). |
 | Settings | DataStore Preferences. |
@@ -269,7 +269,7 @@ Filter chips and typed operators are the same data. A chip adds its operator to 
 | Chat | Notes, newest last, like a chat. Each note: time, duration, status, sender (groups), text, folded original (when translated), summary (long notes), player. Actions: copy, share, favorite, tags, edit, re-transcribe (model and language), move to another chat, delete. Banner on unconfirmed notes: "From <chat>?" with Confirm and Change. Chat settings sheet: automatic mode, mute, language lock, model lock, translation. |
 | Search | Results grouped by chat, hits highlighted, "Similar results" section. |
 | Models | Tag chips, model cards (tags, size, RAM, speed on this phone, license), download with progress, set default, delete. |
-| Settings | Expressive segmented groups. Default model, global language, translation target, battery mode, appearance (theme mode as a connected button group, wallpaper colors, accent, palette style, pure black), Wi-Fi only downloads, app lock, export, backup, restore, licenses. |
+| Settings | Expressive segmented groups. Default model, global language, translation target, battery mode, appearance (theme mode as a connected button group, dynamic colors, accent, palette style, pure black), Wi-Fi only downloads, app lock, export, backup, restore, licenses. |
 | Statistics | Minutes transcribed, estimated time saved, notes per chat. |
 | Tags, Archive, Trash | Lists. Trash has restore and "Empty Trash" with confirmation. |
 

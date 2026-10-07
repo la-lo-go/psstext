@@ -26,7 +26,7 @@ import dev.lalogo.psstext.data.ThemeMode
 /** One shape set: 12, 20 and 28 dp. Rows and chips use small. Cards use medium. Sheets and dialogs use large. */
 val PsstextShapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(28.dp))
 
-/** The launcher icon background. The default scheme stays on brand when wallpaper colors are off. */
+/** The launcher icon background. The default scheme stays on brand when dynamic colors are off. */
 const val BRAND_ACCENT = 0xFF00796BL
 
 /** Seeds for the accent picker: one per hue family. The generator derives all other roles from the seed. */
