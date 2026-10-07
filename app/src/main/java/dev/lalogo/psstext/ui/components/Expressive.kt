@@ -21,7 +21,8 @@ import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconToggleButton
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.LargeFloatingActionButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.PlainTooltip
@@ -168,10 +169,10 @@ private fun MenuItem(action: SheetAction, shape: Shape, onDismiss: () -> Unit) {
 }
 
 /**
- * Floating "+" button. The [label] is the content description and the long-press tooltip: the icon alone does not say
+ * Large floating "+" button: a rounded square, the expressive size for the main action of a screen. The [label] is the content description and the long-press tooltip: the icon alone does not say
  * what it adds. The node carries the label itself, because the merged text is not exposed on every API level (E2E-A11Y).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AddFab(label: String, tag: String, onClick: () -> Unit) {
     TooltipBox(
@@ -179,8 +180,8 @@ fun AddFab(label: String, tag: String, onClick: () -> Unit) {
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
     ) {
-        FloatingActionButton(onClick = onClick, modifier = Modifier.testTag(tag).semantics { contentDescription = label }) {
-            Icon(painterResource(R.drawable.ic_add), null)
+        LargeFloatingActionButton(onClick = onClick, modifier = Modifier.testTag(tag).semantics { contentDescription = label }) {
+            Icon(painterResource(R.drawable.ic_add), null, Modifier.size(FloatingActionButtonDefaults.LargeIconSize))
         }
     }
 }

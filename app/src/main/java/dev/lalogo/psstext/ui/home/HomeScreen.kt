@@ -263,7 +263,7 @@ private fun RenameDialog(title: String, onSave: (String) -> Unit, onDismiss: () 
     }
 }
 
-private val FAB_SPACE = 88.dp
+private val FAB_SPACE = 128.dp
 
 @Composable
 private fun HomeTopBar(query: String, tokens: List<QueryToken>, vm: HomeViewModel, onNavigate: (AppDestination) -> Unit) {
