@@ -1,5 +1,7 @@
 package dev.lalogo.psstext.ui.models
 
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.Spacer
 import dev.lalogo.psstext.ui.components.quickResize
 import dev.lalogo.psstext.ui.components.segmentShape
 import dev.lalogo.psstext.engine.SPEAKER_PACK_ID
@@ -8,7 +10,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -167,7 +168,7 @@ private fun ModelTags(model: CatalogModel) {
         }
     }
     if (model.languages.size <= LISTED_LANGUAGES) {
-        Text(model.languages.joinToString(", ", transform = ::languageName), style = MaterialTheme.typography.bodySmall)
+        Text(model.languages.joinToString(", ", transform = ::languageName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -267,7 +268,7 @@ private fun ModelIcon(card: ModelCard) {
     }
 }
 
-/** Speech model: "25 languages · 670 MB · 20× faster". Add-on: what it does. */
+/** Speech model: "25 languages · 670 MB" before the download, "25 languages · 20× faster" after it. Add-on: what it does. */
 @Composable
 private fun summary(card: ModelCard): String {
     when (card.model.id) {
@@ -278,8 +279,8 @@ private fun summary(card: ModelCard): String {
     val model = card.model
     return listOfNotNull(
         pluralStringResource(R.plurals.models_languages, model.languages.size, model.languages.size),
-        if (model.bundled) stringResource(R.string.models_bundled) else Formatter.formatShortFileSize(context, model.downloadBytes),
-        shortSpeed(card),
+        // On the phone, the speed matters more than the download size. The size stays in the details.
+        if (card.installed) shortSpeed(card) else Formatter.formatShortFileSize(context, model.downloadBytes),
     ).joinToString(" · ")
 }
 
@@ -328,16 +329,20 @@ private fun Details(card: ModelCard, onAction: (ModelsAction) -> Unit) {
             stringResource(R.string.models_license, model.license),
         )
         Text(lines.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (card.installed && !card.isDefault && !card.addon) {
-                PsstextTonalButton(onClick = { onAction(ModelsAction.SetDefault(id)) }, modifier = Modifier.testTag("default_$id")) { Text(stringResource(R.string.models_set_default)) }
-            }
-            if (card.installed && !model.bundled) {
-                PsstextTextButton(
-                    onClick = { onAction(ModelsAction.AskDelete(id)) },
-                    modifier = Modifier.testTag("delete_$id"),
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text(stringResource(R.string.models_delete)) }
+        // An icon for delete: a text button does not fit next to "Use as default" on a narrow phone.
+        val setDefault = card.installed && !card.isDefault && !card.addon
+        val delete = card.installed && !model.bundled
+        if (setDefault || delete) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (setDefault) {
+                    PsstextTonalButton(onClick = { onAction(ModelsAction.SetDefault(id)) }, modifier = Modifier.testTag("default_$id")) { Text(stringResource(R.string.models_set_default)) }
+                }
+                Spacer(Modifier.weight(1f))
+                if (delete) {
+                    IconButton(onClick = { onAction(ModelsAction.AskDelete(id)) }, modifier = Modifier.testTag("delete_$id")) {
+                        Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.models_delete), tint = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         }
     }
