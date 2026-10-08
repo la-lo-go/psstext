@@ -192,4 +192,9 @@
     <string name="notify_hidden">Note marked %1$s</string>
     <string name="chat_tag_auto">Added automatically</string>
     <string name="chat_hidden_reveal">%1$s: tap to show</string>
+    <string name="home_add_from">Transcribe a file from…</string>
+    <string name="home_add_whatsapp">WhatsApp voice note</string>
+    <string name="home_add_business">WhatsApp Business voice note</string>
+    <string name="home_add_calls">Call</string>
+    <string name="home_add_other">Other file</string>
 </resources>

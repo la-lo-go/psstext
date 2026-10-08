@@ -195,4 +195,9 @@
     <string name="notify_hidden">Nota marcada como %1$s</string>
     <string name="chat_tag_auto">Añadida automáticamente</string>
     <string name="chat_hidden_reveal">%1$s: toca para ver</string>
+    <string name="home_add_from">Transcribir un archivo de…</string>
+    <string name="home_add_whatsapp">Nota de voz de WhatsApp</string>
+    <string name="home_add_business">Nota de voz de WhatsApp Business</string>
+    <string name="home_add_calls">Llamada</string>
+    <string name="home_add_other">Otro tipo de archivo</string>
 </resources>

@@ -56,6 +56,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import android.net.Uri
+import dev.lalogo.psstext.data.Source
+import dev.lalogo.psstext.data.SourceGrant
+import dev.lalogo.psstext.data.startUri
+import dev.lalogo.psstext.ui.components.ActionSheet
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -164,7 +169,7 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { it?.let(vm::folderPicked) }
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), vm::filesPicked)
+    val filePicker = rememberLauncherForActivityResult(PickAudioFiles(), vm::filesPicked)
     val archived = stringResource(R.string.home_archived)
     val undo = stringResource(R.string.home_undo)
     val chatDeleted = stringResource(R.string.home_chat_deleted)
@@ -191,12 +196,17 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
     )
     val selected = selectedChatId.takeIf { hasSelection }
     val transcribeLabel = stringResource(R.string.home_transcribe_file)
+    var choosingSource by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = { HomeTopBar(query, state.tokens, vm, onNavigate) },
         snackbarHost = { PsstextSnackbarHost(snackbar) },
         floatingActionButton = {
             // A plain "+" imports audio files to transcribe.
-            AddFab(transcribeLabel, "transcribe_file") { filePicker.launch(arrayOf("audio/*", "application/ogg")) }
+            AddFab(transcribeLabel, "transcribe_file") {
+                // With 2 or more source folders the user chooses where to start: a call recording and a voice note live in different places.
+                val sources = Sources.scanned.filter { it.id in state.grants }
+                if (sources.size > 1) choosingSource = true else filePicker.launch(sources.firstOrNull()?.let { state.grants.getValue(it.id).startUri() })
+            }
         },
     ) { padding ->
         LazyColumn(
@@ -207,6 +217,9 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
             if (state.needsGrant) item(key = "grant") { GrantBanner { folderPicker.launch(Sources.WHATSAPP.initialUri) } }
             if (query.isBlank()) chatItems(state, selected, hasSelection, actions) else searchItems(state) { onNavigate(AppDestination.Chat(it.note.chatId, it.note.id)) }
         }
+    }
+    if (choosingSource) {
+        SourceStartSheet(Sources.scanned.filter { it.id in state.grants }, state.grants, onPick = filePicker::launch) { choosingSource = false }
     }
     if (state.pickUris.isNotEmpty()) {
         SharePickChatSheet(
@@ -219,6 +232,21 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
         )
     }
     dialog?.let { HomeDialogs(it, (state.pinned + state.others).map(ChatSummary::chat), vm) { next -> dialog = next } }
+}
+
+private fun Source.addLabel() = when {
+    isCalls -> R.string.home_add_calls
+    this == Sources.BUSINESS -> R.string.home_add_business
+    else -> R.string.home_add_whatsapp
+}
+
+/** The folders to start the file picker in: one row for each source with a grant, and one for the place the system remembers. */
+@Composable
+private fun SourceStartSheet(sources: List<Source>, grants: Map<String, SourceGrant>, onPick: (Uri?) -> Unit, onDismiss: () -> Unit) {
+    val actions = sources.map { source ->
+        SheetAction("add_from_${source.id}", stringResource(source.addLabel()), if (source.isCalls) R.drawable.ic_call else R.drawable.ic_whatsapp) { onPick(grants.getValue(source.id).startUri()) }
+    } + SheetAction("add_from_other", stringResource(R.string.home_add_other), R.drawable.ic_file_open) { onPick(null) }
+    ActionSheet(stringResource(R.string.home_add_from), actions, onDismiss)
 }
 
 /** [onChange] null closes the dialog. */

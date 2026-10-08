@@ -16,6 +16,9 @@ data class Source(val id: String, val packageName: String, val folder: String) {
     fun isInstalled(context: Context): Boolean = runCatching { context.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0)) }.isSuccess
 }
 
+/** The root document of a granted tree: the file picker opens there, so each source starts in its own folder. */
+fun SourceGrant.startUri(): Uri = Uri.parse(treeUri).let { DocumentsContract.buildDocumentUriUsingTree(it, DocumentsContract.getTreeDocumentId(it)) }
+
 const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
 
 object Sources {

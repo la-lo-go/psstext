@@ -2,6 +2,7 @@ package dev.lalogo.psstext.ui.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -232,15 +233,16 @@ private fun CallsSection(state: SettingsUiState, onAction: (SettingsAction) -> U
     )
 }
 
+@StringRes
+private fun Source.folderLabel() = when {
+    isCalls -> R.string.settings_folder_calls
+    this == Sources.BUSINESS -> R.string.settings_folder_business
+    else -> R.string.settings_folder_whatsapp
+}
+
 @Composable
 private fun FolderRow(segment: Segment, source: Source, granted: Boolean, onPick: () -> Unit, onRemove: () -> Unit) {
-    val title = stringResource(
-        when {
-            source.isCalls -> R.string.settings_folder_calls
-            source == Sources.BUSINESS -> R.string.settings_folder_business
-            else -> R.string.settings_folder_whatsapp
-        },
-    )
+    val title = stringResource(source.folderLabel())
     SegmentedRow(
         segment, title, stringResource(if (granted) R.string.settings_folder_granted else R.string.settings_folder_missing), "settings_folder_row_${source.id}",
         R.drawable.ic_folder_open,

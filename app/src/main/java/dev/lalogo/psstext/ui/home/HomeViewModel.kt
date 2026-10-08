@@ -49,6 +49,7 @@ data class HomeUiState(
     val unassigned: Int = 0,
     val unassignedActions: ActionCount = ActionCount(0, 0),
     val needsGrant: Boolean = false,
+    val grants: Map<String, SourceGrant> = emptyMap(),
     val found: Found? = null,
     val pickUris: List<Uri> = emptyList(),
     val running: Int = 0,
@@ -57,7 +58,7 @@ data class HomeUiState(
     val searching: Boolean get() = query.isNotBlank() && found?.query != query
 }
 
-private data class ChatsPart(val summaries: List<ChatSummary>, val unassigned: Int, val actions: ActionCount, val needsGrant: Boolean, val queue: QueueCount)
+private data class ChatsPart(val summaries: List<ChatSummary>, val unassigned: Int, val actions: ActionCount, val needsGrant: Boolean, val grants: Map<String, SourceGrant>, val queue: QueueCount)
 
 /** Operators the "add filter" chips offer, the most used first: date and length. Operator names stay English in all UI languages (docs/PLAN.md 8.2). */
 val FILTER_SUGGESTIONS = listOf("since:today", "since:7d", "dur:>60", "dur:<30", "is:fav", "is:unconfirmed", "is:failed", "is:translated", "is:edited")
@@ -85,7 +86,7 @@ class HomeViewModel(
         repo.chats.observeUnassignedActionCount(),
         settings.settings,
         repo.notes.observeQueue(),
-    ) { summaries, unassigned, actions, s, queue -> ChatsPart(summaries, unassigned, actions, s.onboardingDone && s.grants.isEmpty(), queue) }
+    ) { summaries, unassigned, actions, s, queue -> ChatsPart(summaries, unassigned, actions, s.onboardingDone && s.grants.isEmpty(), s.grants, queue) }
 
     val state: StateFlow<HomeUiState> = combine(chats, queryFlow, found, pick) { c, q, f, p ->
         HomeUiState(
@@ -96,6 +97,7 @@ class HomeViewModel(
             unassigned = c.unassigned,
             unassignedActions = c.actions,
             needsGrant = c.needsGrant,
+            grants = c.grants,
             query = q,
             found = f.takeIf { q.isNotBlank() },
             pickUris = p,
