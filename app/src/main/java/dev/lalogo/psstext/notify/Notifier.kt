@@ -22,6 +22,7 @@ import dev.lalogo.psstext.data.displayText
 import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.data.db.AppDatabase
 import dev.lalogo.psstext.engine.CatalogModel
+import dev.lalogo.psstext.models.DownloadWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -35,9 +36,13 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
     fun createChannels() {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.channel_transcriptions), NotificationManager.IMPORTANCE_LOW))
+        // A channel keeps its importance after the first creation, so the silent queue channel has a new ID.
         nm.deleteNotificationChannel("work")
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_WORK, context.getString(R.string.channel_work), NotificationManager.IMPORTANCE_LOW))
+        nm.deleteNotificationChannel("queue")
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_WORK, context.getString(R.string.channel_work), NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
         nm.createNotificationChannel(NotificationChannel(CHANNEL_ALERTS, context.getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_MODELS, context.getString(R.string.channel_models), NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(DownloadWorker.CHANNEL, context.getString(R.string.download_channel_name), NotificationManager.IMPORTANCE_LOW))
     }
 
     /** K51: the user can turn the alert channel off in the system settings. */
@@ -75,9 +80,17 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
             .setGroup(group)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            // A normal note joins the stack of its chat without a new sound or pop-up: only the summary alerts, once.
+            .setGroupAlertBehavior(if (alert != null) NotificationCompat.GROUP_ALERT_ALL else NotificationCompat.GROUP_ALERT_SUMMARY)
             .setContentIntent(openIntent(noteId, chat?.id))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion(public))
+        addBody(builder, noteId, text, shown, public, locked, hidden)
+        post(noteId.toInt(), builder.build())
+        post(SUMMARY_BASE + (chat?.id ?: 0).toInt(), summary(group, title, noteId, locked, alert != null))
+    }
+
+    private fun addBody(builder: NotificationCompat.Builder, noteId: Long, text: String, shown: String, public: String, locked: Boolean, hidden: Tag?) {
         when {
             // With the app lock on, no notification shows the transcript (docs/PLAN.md section 5).
             locked -> builder.setContentText(public)
@@ -87,8 +100,6 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
                 .addAction(R.drawable.ic_content_copy, context.getString(R.string.action_copy), copyIntent(noteId))
                 .addAction(R.drawable.ic_share, context.getString(R.string.action_share), shareIntent(noteId, text))
         }
-        post(noteId.toInt(), builder.build())
-        post(SUMMARY_BASE + (chat?.id ?: 0).toInt(), summary(group, title, noteId, locked))
     }
 
     private fun shownText(text: String, hidden: Tag?, mode: NotifyText) = when {
@@ -103,7 +114,7 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
      * The group of one chat (N17): the title, the count, and one line for each active note, newest first.
      * The lines come from the database: a notification that was just posted is not in the active list yet. The app lock hides them (N18).
      */
-    private suspend fun summary(group: String, title: String, latest: Long, locked: Boolean): Notification {
+    private suspend fun summary(group: String, title: String, latest: Long, locked: Boolean, alerts: Boolean = false): Notification {
         val ids = (activeNoteIds(group) + latest).distinct()
         val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_mic)
@@ -111,7 +122,8 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
             .setContentText(context.resources.getQuantityString(R.plurals.notify_group_count, ids.size, ids.size))
             .setGroup(group)
             .setGroupSummary(true)
-            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setGroupAlertBehavior(if (alerts) NotificationCompat.GROUP_ALERT_CHILDREN else NotificationCompat.GROUP_ALERT_SUMMARY)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setPublicVersion(publicVersion(context.getString(R.string.notify_new_from, title)))
         if (!locked) {
@@ -183,9 +195,9 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
     )
 
     fun needsModel(noteId: Long, chatTitle: String?, language: String, offer: CatalogModel?) {
-        if (!canPost()) return
+        if (!manager.areNotificationsEnabled()) return
         val lang = java.util.Locale.forLanguageTag(language).displayLanguage.ifBlank { language }
-        val builder = NotificationCompat.Builder(context, CHANNEL)
+        val builder = NotificationCompat.Builder(context, CHANNEL_MODELS)
             .setSmallIcon(R.drawable.ic_download)
             .setContentTitle(context.getString(R.string.notify_needs_model_title, lang))
             .setContentText(chatTitle ?: context.getString(R.string.no_chat))
@@ -234,7 +246,8 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
 
     companion object {
         const val CHANNEL = "transcriptions"
-        const val CHANNEL_WORK = "queue"
+        const val CHANNEL_WORK = "queue_min"
+        const val CHANNEL_MODELS = "models"
         const val CHANNEL_ALERTS = "alerts"
         private const val GROUP_PREFIX = "chat_"
         const val ACTION_OPEN_NOTE = "dev.lalogo.psstext.action.OPEN_NOTE"

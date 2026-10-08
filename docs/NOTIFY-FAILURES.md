@@ -35,3 +35,6 @@ The setting "Summarize grouped notifications" shows only when the phone has AICo
 | N32 | `BACKGROUND_USE_BLOCKED`: ML Kit GenAI runs only when the app is the top foreground app. Notes come while the app is closed. | The group shows the note lines. When the user opens the app, the foreground step writes the summary of each group that is still on screen. |
 | N33 | The user dismissed the group before the app opened. | Post nothing: only active groups get a summary. |
 | N34 | App lock on, or a note of the group has a hiding category. | No summary text: the app lock shows the count only (N18), and a hidden note must not leak through a summary (`docs/CLASSIFY-FAILURES.md` K53). |
+| N35 | A second note of the same chat comes while its group is on screen. | The note joins the group. Only the group summary can alert, and only once (`setOnlyAlertOnce`). An alert category keeps its own alert. |
+| N36 | The queue channel kept the old importance (Android does not change a channel after its creation). | The queue channel has a new ID with the minimum importance: silent, minimized, no status bar icon. The old channel is deleted. |
+| N37 | The user looks for the model-needed or download notifications in the system settings. | Each type has its own channel, created at the app start: transcriptions, alerts, queue, model needed, model downloads. |

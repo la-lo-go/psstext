@@ -76,6 +76,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -384,6 +385,8 @@ private fun BarAction(tag: String, @StringRes label: Int, @DrawableRes icon: Int
     IconButton(onClick = onClick, modifier = Modifier.testTag(tag)) { Icon(painterResource(icon), stringResource(label)) }
 }
 
+private const val END_SETTLE_PASSES = 3
+
 /**
  * Scrolls once per focus and per search to the focused note, else to the newest row. A new row scrolls into view when
  * the list is at the end. [rows] come from the same state as [state], so the indexes match.
@@ -394,7 +397,13 @@ private fun ScrollOnLoad(state: ChatUiState, rows: List<Entry>, focusNoteId: Lon
     LaunchedEffect(state.loaded, focusNoteId, state.queryWords) {
         if (!state.loaded) return@LaunchedEffect
         val index = rows.indexOfFirst { it is NoteEntry && it.item.note.id == focusNoteId }.takeIf { it >= 0 } ?: rows.lastIndex
-        if (index >= 0) list.scrollToItem(index)
+        if (index < 0) return@LaunchedEffect
+        list.scrollToItem(index)
+        // Rows below the first layout have an estimated height, so one jump stops short of the real end.
+        if (focusNoteId == null) repeat(END_SETTLE_PASSES) {
+            withFrameNanos { }
+            if (list.canScrollForward) list.scrollToItem(rows.lastIndex, Int.MAX_VALUE)
+        }
     }
     LaunchedEffect(rows.size) {
         val atEnd = (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= count - 1

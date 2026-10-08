@@ -220,8 +220,8 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     private fun foregroundInfo(model: CatalogModel, done: Long): ForegroundInfo {
         val ctx = applicationContext
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, ctx.getString(R.string.download_channel_name), NotificationManager.IMPORTANCE_LOW))
+        ctx.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(CHANNEL, ctx.getString(R.string.download_channel_name), NotificationManager.IMPORTANCE_LOW))
         val percent = if (model.downloadBytes > 0) (done * PERCENT / model.downloadBytes).toInt() else 0
         val notification = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)

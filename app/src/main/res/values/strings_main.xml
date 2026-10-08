@@ -188,6 +188,7 @@
     <string name="speaker_banner_text">Speaker separation needs a model (about %1$s).</string>
     <string name="link_no_app">No app can open this</string>
     <string name="channel_alerts">Alerts</string>
+    <string name="channel_models">Model needed</string>
     <string name="notify_hidden">Note marked %1$s</string>
     <string name="chat_tag_auto">Added automatically</string>
     <string name="chat_hidden_reveal">%1$s: tap to show</string>
