@@ -299,7 +299,7 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
     // The handler registered last runs first: back closes the selection before the search.
     BackHandler(enabled = state.query != null) { vm.closeSearch() }
     BackHandler(enabled = chosen.isNotEmpty()) { selection = emptySet() }
-    ScrollOnLoad(state, rows, focusNoteId, list)
+    val positioned = ScrollOnLoad(state, rows, focusNoteId, list)
     Scaffold(
         topBar = {
             val query = state.query
@@ -317,7 +317,8 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
             state.shown.isEmpty() -> EmptyState(R.drawable.ic_search, stringResource(R.string.search_no_results), Modifier.padding(padding).testTag("chat_search_empty"))
         }
         LazyColumn(
-            Modifier.fillMaxSize(),
+            // Hidden until the first scroll settles, so the user never sees the list move to the end.
+            Modifier.fillMaxSize().graphicsLayer { alpha = if (positioned) 1f else 0f },
             state = list,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -392,24 +393,30 @@ private const val END_SETTLE_PASSES = 3
  * the list is at the end. [rows] come from the same state as [state], so the indexes match.
  */
 @Composable
-private fun ScrollOnLoad(state: ChatUiState, rows: List<Entry>, focusNoteId: Long?, list: LazyListState) {
+private fun ScrollOnLoad(state: ChatUiState, rows: List<Entry>, focusNoteId: Long?, list: LazyListState): Boolean {
     var count by remember { mutableIntStateOf(0) }
+    var positioned by remember { mutableStateOf(false) }
     LaunchedEffect(state.loaded, focusNoteId, state.queryWords) {
         if (!state.loaded) return@LaunchedEffect
         val index = rows.indexOfFirst { it is NoteEntry && it.item.note.id == focusNoteId }.takeIf { it >= 0 } ?: rows.lastIndex
-        if (index < 0) return@LaunchedEffect
+        if (index < 0) {
+            positioned = true
+            return@LaunchedEffect
+        }
         list.scrollToItem(index)
         // Rows below the first layout have an estimated height, so one jump stops short of the real end.
         if (focusNoteId == null) repeat(END_SETTLE_PASSES) {
             withFrameNanos { }
             if (list.canScrollForward) list.scrollToItem(rows.lastIndex, Int.MAX_VALUE)
         }
+        positioned = true
     }
     LaunchedEffect(rows.size) {
         val atEnd = (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= count - 1
         if (count > 0 && rows.size > count && atEnd) list.animateScrollToItem(rows.lastIndex)
         count = rows.size
     }
+    return positioned
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
