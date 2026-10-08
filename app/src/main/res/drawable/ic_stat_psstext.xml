@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon: the launcher bubble as a one-color silhouette, the voice bars as holes. Same optical centering as the launcher icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/white"
+        android:fillType="evenOdd"
+        android:pathData="M2.3000000000000007,21.7H12.3A10,10 0 0,0 22.3,11.7A10,10 0 0,0 12.3,1.6999999999999993A10,10 0 0,0 2.3000000000000007,11.7ZM5.55,9.7H7.05V13.7H5.55ZM8.55,7.2H10.05V16.2H8.55ZM11.55,5.2H13.05V18.2H11.55ZM14.55,7.7H16.05V15.7H14.55ZM17.55,9.7H19.05V13.7H17.55Z"/>
+</vector>

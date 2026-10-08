@@ -75,7 +75,7 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         val public = context.getString(R.string.notify_new_from, title)
         val group = GROUP_PREFIX + (chat?.id ?: 0)
         val builder = NotificationCompat.Builder(context, if (alert != null) CHANNEL_ALERTS else CHANNEL)
-            .setSmallIcon(R.drawable.ic_mic)
+            .setSmallIcon(R.drawable.ic_stat_psstext)
             .setContentTitle(header)
             .setGroup(group)
             .setAutoCancel(true)
@@ -108,7 +108,7 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         else -> text
     }
 
-    private fun publicVersion(text: String) = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_mic).setContentTitle(text).build()
+    private fun publicVersion(text: String) = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat_psstext).setContentTitle(text).build()
 
     /**
      * The group of one chat (N17): the title, the count, and one line for each active note, newest first.
@@ -117,7 +117,7 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
     private suspend fun summary(group: String, title: String, latest: Long, locked: Boolean, alerts: Boolean = false): Notification {
         val ids = (activeNoteIds(group) + latest).distinct()
         val builder = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_mic)
+            .setSmallIcon(R.drawable.ic_stat_psstext)
             .setContentTitle(title)
             .setContentText(context.resources.getQuantityString(R.plurals.notify_group_count, ids.size, ids.size))
             .setGroup(group)
@@ -220,9 +220,9 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
      */
     suspend fun progress(done: Int, total: Int, noteId: Long): Notification {
         val title = context.getString(R.string.transcribing_progress, done + 1, total)
-        val lockScreen = NotificationCompat.Builder(context, CHANNEL_WORK).setSmallIcon(R.drawable.ic_mic).setContentTitle(title).setProgress(total, done, false).build()
+        val lockScreen = NotificationCompat.Builder(context, CHANNEL_WORK).setSmallIcon(R.drawable.ic_stat_psstext).setContentTitle(title).setProgress(total, done, false).build()
         return NotificationCompat.Builder(context, CHANNEL_WORK)
-            .setSmallIcon(R.drawable.ic_mic)
+            .setSmallIcon(R.drawable.ic_stat_psstext)
             .setContentTitle(title)
             .setContentText(queueSubject(noteId))
             .setOngoing(true)
