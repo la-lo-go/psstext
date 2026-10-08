@@ -76,7 +76,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -91,7 +91,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -245,7 +244,7 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
     val chosen = remember(selection, state.notes) { state.notes.mapNotNullTo(LinkedHashSet()) { it.note.id.takeIf(selection::contains) } }
     val chosenItems = state.notes.filter { it.note.id in chosen }
     val find = remember(state.queryWords) { findQuery(state.queryWords) }
-    val rows = remember(state.shown) { entries(state.shown, ZoneId.systemDefault()) }
+    val rows = remember(state.shown) { entries(state.shown, ZoneId.systemDefault()).asReversed() }
     val trashed = stringResource(R.string.chat_trashed)
     val undo = stringResource(R.string.chat_undo)
     val summaryFailed = stringResource(R.string.chat_summary_failed)
@@ -299,7 +298,7 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
     // The handler registered last runs first: back closes the selection before the search.
     BackHandler(enabled = state.query != null) { vm.closeSearch() }
     BackHandler(enabled = chosen.isNotEmpty()) { selection = emptySet() }
-    val positioned = ScrollOnLoad(state, rows, focusNoteId, list)
+    ScrollOnLoad(state, rows, focusNoteId, list)
     Scaffold(
         topBar = {
             val query = state.query
@@ -317,20 +316,21 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
             state.shown.isEmpty() -> EmptyState(R.drawable.ic_search, stringResource(R.string.search_no_results), Modifier.padding(padding).testTag("chat_search_empty"))
         }
         LazyColumn(
-            // Hidden until the first scroll settles, so the user never sees the list move to the end.
-            Modifier.fillMaxSize().graphicsLayer { alpha = if (positioned) 1f else 0f },
+            Modifier.fillMaxSize(),
             state = list,
+            // The newest row is item 0 at the bottom, so the chat opens at its end with no scroll and no layout guess.
+            reverseLayout = true,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (state.loaded && (state.chat?.speakers ?: 0) != 0 && !state.speakerInstalled) {
-                item(key = "speaker_banner") { SpeakerBanner(vm.speakerPack, SPEAKER_PACK_ID in state.downloading) { vm.download(SPEAKER_PACK_ID) } }
-            }
             items(rows, key = { it.key }) { row ->
                 when (row) {
                     is DayEntry -> DayChip(row)
                     is NoteEntry -> NoteBubble(row.item, state, host)
                 }
+            }
+            if (state.loaded && (state.chat?.speakers ?: 0) != 0 && !state.speakerInstalled) {
+                item(key = "speaker_banner") { SpeakerBanner(vm.speakerPack, SPEAKER_PACK_ID in state.downloading) { vm.download(SPEAKER_PACK_ID) } }
             }
         }
     }
@@ -386,37 +386,23 @@ private fun BarAction(tag: String, @StringRes label: Int, @DrawableRes icon: Int
     IconButton(onClick = onClick, modifier = Modifier.testTag(tag)) { Icon(painterResource(icon), stringResource(label)) }
 }
 
-private const val END_SETTLE_PASSES = 3
-
 /**
- * Scrolls once per focus and per search to the focused note, else to the newest row. A new row scrolls into view when
- * the list is at the end. [rows] come from the same state as [state], so the indexes match.
+ * [rows] are newest first, so index 0 is the end of the chat. The list starts there. A focused note or a search scrolls to its row.
+ * A new row scrolls into view when the list is at the end. [rows] come from the same state as [state], so the indexes match.
  */
 @Composable
-private fun ScrollOnLoad(state: ChatUiState, rows: List<Entry>, focusNoteId: Long?, list: LazyListState): Boolean {
+private fun ScrollOnLoad(state: ChatUiState, rows: List<Entry>, focusNoteId: Long?, list: LazyListState) {
     var count by remember { mutableIntStateOf(0) }
-    var positioned by remember { mutableStateOf(false) }
     LaunchedEffect(state.loaded, focusNoteId, state.queryWords) {
         if (!state.loaded) return@LaunchedEffect
-        val index = rows.indexOfFirst { it is NoteEntry && it.item.note.id == focusNoteId }.takeIf { it >= 0 } ?: rows.lastIndex
-        if (index < 0) {
-            positioned = true
-            return@LaunchedEffect
-        }
-        list.scrollToItem(index)
-        // Rows below the first layout have an estimated height, so one jump stops short of the real end.
-        if (focusNoteId == null) repeat(END_SETTLE_PASSES) {
-            withFrameNanos { }
-            if (list.canScrollForward) list.scrollToItem(rows.lastIndex, Int.MAX_VALUE)
-        }
-        positioned = true
+        val index = rows.indexOfFirst { it is NoteEntry && it.item.note.id == focusNoteId }.coerceAtLeast(0)
+        if (index > 0 || list.firstVisibleItemIndex > 0) list.scrollToItem(index)
     }
     LaunchedEffect(rows.size) {
-        val atEnd = (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= count - 1
-        if (count > 0 && rows.size > count && atEnd) list.animateScrollToItem(rows.lastIndex)
+        // A new note can bring a day chip: the old newest row is then at index 2.
+        if (count > 0 && rows.size > count && list.firstVisibleItemIndex <= 2) list.animateScrollToItem(0)
         count = rows.size
     }
-    return positioned
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
