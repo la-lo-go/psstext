@@ -66,4 +66,4 @@ A category is a user tag with automatic detection on. Each line gives the failur
 | ID | Failure | Required behavior |
 |---|---|---|
 | K60 | Database version 5 to 6. | Add the columns with defaults (`auto` 0, `description` '', `sensitivity` 'MEDIUM', `alert` 0, `hide` 0, `source` 'USER', `score` NULL, `unclear` 0). Create `tag_example` and `note_embedding`. Existing tags stay plain tags. |
-| K61 | Database version 6 to 7: the Urgent and Sensitive presets are removed. | Delete each automatic tag (`auto` 1) named Urgent, Urgente, Sensitive or Delicado, with its examples and its AUTO and CHECKED links. If the tag has a USER link, keep it as a plain user tag (`auto`, `alert`, `hide` 0). |
+| K61 | Database version 6 to 7: the Urgent and Sensitive presets are removed. | Delete each automatic tag (`auto` 1) named Urgent, Urgente, Sensitive or Delicado, with its examples and its AUTO and CHECKED links. If the tag has a USER link, keep it as a plain user tag (`auto`, `alert`, `hide` 0). The migration matches these exact preset names only. A renamed preset stays as a normal automatic category (known limit). |
