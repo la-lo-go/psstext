@@ -23,6 +23,10 @@
         <item quantity="one">%1$d note</item>
         <item quantity="other">%1$d notes</item>
     </plurals>
+    <plurals name="home_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <string name="home_empty">No voice notes yet. New WhatsApp voice notes show here.</string>
     <plurals name="home_needs_action">
         <item quantity="one">%1$d note needs action</item>

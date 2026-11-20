@@ -140,7 +140,7 @@ private val menuEntries = listOf(
     MenuEntry("menu_settings", R.string.home_menu_settings, R.drawable.ic_settings, AppDestination.Settings),
 )
 
-/** A dialog that a row menu opens. */
+/** A dialog of Home: the selection bar opens Rename and Merge, the menu of the notes without a chat opens MoveAll. */
 private sealed interface HomeDialog {
     data class Rename(val chat: Chat) : HomeDialog
     /** The user chooses which of the selected [chats] to keep. */

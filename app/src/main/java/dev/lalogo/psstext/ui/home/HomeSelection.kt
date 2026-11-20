@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,7 +47,7 @@ internal class SelectionActions(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeSelectionBar(chats: List<Chat>, actions: SelectionActions) {
-    val label = stringResource(R.string.chat_selected_count, chats.size)
+    val label = pluralStringResource(R.plurals.home_selected_count, chats.size, chats.size)
     val allPinned = chats.all { it.pinned }
     TopAppBar(
         modifier = Modifier.testTag("select_bar"),
@@ -67,7 +68,7 @@ private fun BarAction(tag: String, @StringRes label: Int, @DrawableRes icon: Int
     IconButton(onClick = onClick, modifier = Modifier.testTag(tag)) { Icon(painterResource(icon), stringResource(label)) }
 }
 
-/** The actions that need one chat: rename and mute. They were in the long-press menu before the selection mode took the long press. */
+/** The actions that need one chat: rename and mute. */
 @Composable
 private fun SingleChatMenu(chat: Chat, actions: SelectionActions) {
     var open by remember { mutableStateOf(false) }

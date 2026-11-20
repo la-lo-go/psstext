@@ -24,6 +24,11 @@
         <item quantity="many">%1$d notas</item>
         <item quantity="other">%1$d notas</item>
     </plurals>
+    <plurals name="home_selected_count">
+        <item quantity="one">%1$d seleccionado</item>
+        <item quantity="many">%1$d seleccionados</item>
+        <item quantity="other">%1$d seleccionados</item>
+    </plurals>
     <string name="home_empty">Aún no hay notas de voz. Las notas de voz nuevas de WhatsApp aparecen aquí.</string>
     <plurals name="home_needs_action">
         <item quantity="one">%1$d nota necesita una acción</item>
