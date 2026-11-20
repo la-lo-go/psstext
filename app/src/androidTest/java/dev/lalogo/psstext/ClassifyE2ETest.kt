@@ -33,7 +33,7 @@ class ClassifyE2ETest {
         e = corpusRun
         e.resetApp()
         val pack = ensurePack()
-        val presets = e.waitDb(60_000, "SELECT name FROM tag WHERE auto = 1") { it.size >= 3 }.map { it["name"] }
+        val presets = e.waitDb(60_000, "SELECT name FROM tag WHERE auto = 1") { it.isNotEmpty() }.map { it["name"] }
         e.shell("rm -f $APP_FILES/e2e/classify-report.json")
         e.shell("am broadcast -a dev.lalogo.psstext.debug.CLASSIFY_BENCHMARK -n $APP/.debug.ClassifyBenchmarkReceiver")
         val end = System.currentTimeMillis() + 900_000
@@ -51,7 +51,7 @@ class ClassifyE2ETest {
         e.report.put("packInstalled", pack).put("presets", JSONArray(presets)).put("tokenizerMismatches", mismatches)
             .put("metrics", corpus?.optJSONObject("metrics")).put("meanMsPerPhrase", ms.average()).put("nano", report.optJSONObject("nano"))
         e.write()
-        assertTrue(e.report.toString(2), pack && presets.size == 3 && mismatches == 0 && corpus?.optInt("categories") == 3)
+        assertTrue(e.report.toString(2), pack && presets.size == 1 && mismatches == 0 && corpus?.optInt("categories") == 1)
     }
 
     @Test

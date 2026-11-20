@@ -223,7 +223,7 @@
     <string name="speaker_pack_title">Separación de voces</string>
     <string name="speaker_pack_body">Escribe quién habla en cada línea. Útil para llamadas. Funciona con todos los modelos de voz.</string>
     <string name="classifier_pack_title">Categorías de notas</string>
-    <string name="classifier_pack_body">Detecta notas urgentes, delicadas o tristes, y las categorías que crees. Funciona en el móvil y en muchos idiomas.</string>
+    <string name="classifier_pack_body">Detecta notas tristes, y las categorías que crees. Funciona en el móvil y en muchos idiomas.</string>
     <string name="category_auto">Detectar automáticamente</string>
     <string name="category_auto_hint">Añade esta etiqueta a las notas que encajen</string>
     <string name="category_settings">Ajustes de la categoría</string>
@@ -251,7 +251,7 @@
     <string name="tags_hide">Oculta</string>
     <string name="settings_section_categories">Categorías</string>
     <string name="settings_categories">Categorías de notas</string>
-    <string name="settings_categories_hint">Urgente, delicado, triste y las tuyas</string>
+    <string name="settings_categories_hint">Triste y las tuyas</string>
     <string name="settings_nano_check">Revisar las dudosas con Gemini Nano</string>
     <string name="settings_nano_check_hint">Al abrir la app. En el móvil, sin internet.</string>
     <string name="settings_nano_summary">Resumir las notificaciones agrupadas</string>

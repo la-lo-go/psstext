@@ -37,7 +37,7 @@ Gradle runs one connected test task for each project at a time. To run on a seco
 | E2E-NOTIFY-GROUP | `NotifyGroupE2ETest` | The queue notification names the contact of the running note. One group and one summary for each chat. The Start mode of the notification text cuts the text. |
 | E2E-FORMATS | `FormatsE2ETest` | Share AMR (narrowband and wideband), M4A, MP3 and 3GP clips with the MIME types that senders give, also a generic type. A file with no audio opens no picker. The clips are in `e2e/corpus/formats/`. |
 | H6 | `OrganizeE2ETest` | Delete with undo, restore from the Trash, edit the text, search the new word. |
-| E2E-CLASSIFY | `ClassifyE2ETest` | Category pack download and presets. Kotlin tokenizer against Hugging Face IDs (`e2e/classify/tokens.json`). Precision and recall of the presets on `e2e/classify/corpus.json`. A matching note posts on the alert channel, shows blurred text, and a removed category adds a negative example. |
+| E2E-CLASSIFY | `ClassifyE2ETest` | Category pack download and presets. Kotlin tokenizer against Hugging Face IDs (`e2e/classify/tokens.json`). Precision and recall of the preset on `e2e/classify/corpus.json`. A matching note of a test category posts on the alert channel, shows blurred text, and a removed category adds a negative example. |
 | E2E-LINKS | `LinksE2ETest` | A note text with a URL, a phone number, an email and a date shows links. A tap on the URL leaves the app. |
 | E2E-A11Y | `A11yE2ETest` | Every clickable node has a label. Chat rows and notes give TalkBack custom actions. |
 

@@ -15,8 +15,6 @@ object Presets {
     private class Preset(@StringRes val name: Int, @StringRes val description: Int, @ArrayRes val examples: Int, val alert: Boolean, val hide: Boolean)
 
     private val all = listOf(
-        Preset(R.string.preset_urgent, R.string.preset_urgent_description, R.array.preset_urgent_examples, alert = true, hide = false),
-        Preset(R.string.preset_sensitive, R.string.preset_sensitive_description, R.array.preset_sensitive_examples, alert = false, hide = true),
         Preset(R.string.preset_sad, R.string.preset_sad_description, R.array.preset_sad_examples, alert = false, hide = false),
     )
 

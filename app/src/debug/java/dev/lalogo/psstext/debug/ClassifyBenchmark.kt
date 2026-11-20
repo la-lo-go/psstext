@@ -67,8 +67,6 @@ class ClassifyBenchmarkWorker(context: Context, params: WorkerParameters) : Coro
 
     private suspend fun corpus(): JSONObject {
         val keys = mapOf(
-            applicationContext.getString(R.string.preset_urgent) to "urgent",
-            applicationContext.getString(R.string.preset_sensitive) to "sensitive",
             applicationContext.getString(R.string.preset_sad) to "sad",
         )
         val categories = db.tags().categories().filter { it.name in keys }

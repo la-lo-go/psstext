@@ -219,7 +219,7 @@
     <string name="speaker_pack_title">Speaker separation</string>
     <string name="speaker_pack_body">Writes who speaks in each line. Useful for calls. It works with every speech model.</string>
     <string name="classifier_pack_title">Note categories</string>
-    <string name="classifier_pack_body">Finds urgent, sensitive or sad notes, and the categories you make. It runs on the phone and works in many languages.</string>
+    <string name="classifier_pack_body">Finds sad notes, and the categories you make. It runs on the phone and works in many languages.</string>
     <string name="category_auto">Detect automatically</string>
     <string name="category_auto_hint">Adds this tag to notes that match</string>
     <string name="category_settings">Category settings</string>
@@ -247,7 +247,7 @@
     <string name="tags_hide">Hidden</string>
     <string name="settings_section_categories">Categories</string>
     <string name="settings_categories">Note categories</string>
-    <string name="settings_categories_hint">Urgent, sensitive, sad and your own</string>
+    <string name="settings_categories_hint">Sad and your own</string>
     <string name="settings_nano_check">Check unclear notes with Gemini Nano</string>
     <string name="settings_nano_check_hint">When you open the app. On the phone, no internet.</string>
     <string name="settings_nano_summary">Summarize grouped notifications</string>
