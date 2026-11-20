@@ -89,8 +89,8 @@ The user picks the folder of a call recorder (Cube ACR, the phone call recorder)
 | C3 | The folder has files that are not audio (`.nomedia`, text, images). | Only these extensions are read: `amr`, `awb`, `m4a`, `mp3`, `aac`, `wav`, `flac`, `ogg`, `oga`, `opus`, `3gp`, `3ga`, `mka`. The test ignores the case. |
 | C4 | The recorder makes subfolders (one for each month or contact). | The scan reads the folder and two levels of subfolders. It keeps the 500 newest files of a scan. |
 | C5 | The same file is found again. | The SAF document ID is the key of the note. The insert ignores a known key (I12 also covers a file that the user shared before). |
-| C6 | The contact in the file name. | Replace `_` with a space. Drop the words that are a date or a time (`240101`, `20240101`, `20240101123456`, `2024-01-01`, `12-34-56`, `AM`, `PM`, `(1)`). Drop the words of the recorder at the start (`Call recording`, `Call with`, `Llamada grabada`, `Grabación de llamada`, `REC`). The rest is the contact: a name or a phone number. It is the sender of the note. A phone number with 8 digits can look like a date: known limit. Nothing left: the sender is empty. |
-| C7 | The app language changes. | The chat key is fixed (`calls`), so there is one chat in all languages. The title is the string of the current language when the chat is created. |
+| C6 | The contact in the file name. | Replace `_` with a space. Drop the words that are a date or a time (`240101`, `20240101`, `20240101123456`, `2024-01-01`, `12-34-56`, `AM`, `PM`, `(1)`). Drop the words of the recorder at the start (`Call recording`, `Call with`, `Llamada grabada`, `Grabación de llamada`, `REC`). The rest is the contact: a name or a phone number. It is the sender of the note. A phone number with 8 digits can look like a date: known limit. Nothing left: the note has no sender. |
+| C7 | The app language changes. | The chat key is fixed (`calls`), so there is one chat in all languages. The title is the string of the current language when the chat is created. Two spellings of one contact (`María`, `Maria`) give two senders in the one chat. |
 | C8 | The user shared the same recording by share-in before. | I13: the shared note takes the folder document. No second note. |
 | C9 | The grant is lost or the folder is deleted. | Same as I1 and I2: the grant is removed and the periodic scan stops. |
 | C10 | No notification starts a scan. | The scan runs each time the app comes to the front and, while the grant exists, every 15 min (the WorkManager minimum). The app registers the periodic work again at each start (C16). |
@@ -100,4 +100,4 @@ The user picks the folder of a call recorder (Cube ACR, the phone call recorder)
 | C14 | A long call (more than 30 min). | The decoder limit `too_long` stays. |
 | C15 | Recordings of both sides of the user's calls. | The "sent note" rule (I40) does not apply: every recording is transcribed. |
 | C16 | The system loses the periodic work (update, data cleared). | The app calls `setPeriodic` at each start when a calls grant exists. |
-
+| C17 | An old version saved the shared chat with the key `calls:calls` or `calls:llamadas`. | The scan uses that chat, with its settings, when no chat has the key `calls`. |

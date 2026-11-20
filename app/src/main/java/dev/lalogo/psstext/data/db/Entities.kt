@@ -1,6 +1,7 @@
 package dev.lalogo.psstext.data.db
 
 import androidx.room.ColumnInfo
+import dev.lalogo.psstext.data.Sources
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -41,6 +42,9 @@ data class Chat(
     // People speaking in this chat: 0 off, -1 automatic, 2 or more is the number (docs/DIARIZATION.md). The AutoMigration 4 -> 5 needs a SQL default.
     @ColumnInfo(defaultValue = "0") val speakers: Int = 0,
 )
+
+/** A call chat has one sender for each contact, as a group has one for each member. */
+val Chat.showsSender: Boolean get() = isGroup || source == Sources.CALLS_ID
 
 /**
  * One voice note. The app never copies the audio: [uri] points to the WhatsApp file or the shared content.

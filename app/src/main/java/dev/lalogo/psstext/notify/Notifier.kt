@@ -3,6 +3,7 @@ package dev.lalogo.psstext.notify
 import dev.lalogo.psstext.data.db.NoteItem
 import dev.lalogo.psstext.classify.Nano
 import dev.lalogo.psstext.data.db.hiddenBy
+import dev.lalogo.psstext.data.db.showsSender
 import dev.lalogo.psstext.data.db.Tag
 import android.app.Notification
 import android.app.NotificationChannel
@@ -71,7 +72,7 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         val title = chat?.title ?: context.getString(R.string.no_chat)
         val text = item.transcript?.displayText(context)?.ifBlank { null } ?: context.getString(R.string.no_speech)
         val shown = shownText(text, hidden, prefs.notifyText)
-        val header = listOfNotNull(title, item.note.sender?.takeIf { chat?.isGroup == true }, alert?.name).joinToString(" · ")
+        val header = listOfNotNull(title, item.note.sender?.takeIf { chat?.showsSender == true }, alert?.name).joinToString(" · ")
         val public = context.getString(R.string.notify_new_from, title)
         val group = GROUP_PREFIX + (chat?.id ?: 0)
         val builder = NotificationCompat.Builder(context, if (alert != null) CHANNEL_ALERTS else CHANNEL)
@@ -238,7 +239,7 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
     private suspend fun queueSubject(noteId: Long): String? {
         val note = db.notes().get(noteId) ?: return null
         val chat = note.chatId?.let { db.chats().get(it) }?.takeIf { !it.muted } ?: return null
-        return listOfNotNull(chat.title, note.sender?.takeIf { chat.isGroup }).joinToString(" · ")
+        return listOfNotNull(chat.title, note.sender?.takeIf { chat.showsSender }).joinToString(" · ")
     }
 
     @android.annotation.SuppressLint("MissingPermission")

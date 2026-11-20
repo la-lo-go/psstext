@@ -87,16 +87,18 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         return null
     }
 
-    /** The key is fixed: it must not follow the language of the title (C7). */
+    /**
+     * The key is fixed: it must not follow the language of the title (C7). An old version saved the shared chat with a
+     * key of the title, so that chat is used before a new one is made (C17).
+     */
     private suspend fun callChat(): Chat {
-        val key = CALLS_KEY
-        val title = applicationContext.getString(R.string.calls_chat)
-        db.chats().findActive(Sources.CALLS_ID, key)?.let { return it }
-        val chat = Chat(source = Sources.CALLS_ID, key = key, title = title, speakers = CALL_SPEAKERS)
+        val existing = (listOf(CALLS_KEY) + LEGACY_CALLS_KEYS).firstNotNullOfOrNull { db.chats().findActive(Sources.CALLS_ID, it) }
+        if (existing != null) return existing
+        val chat = Chat(source = Sources.CALLS_ID, key = CALLS_KEY, title = applicationContext.getString(R.string.calls_chat), speakers = CALL_SPEAKERS)
         return try {
             chat.copy(id = db.chats().insert(chat))
         } catch (e: SQLiteConstraintException) {
-            db.chats().findActive(Sources.CALLS_ID, key) ?: throw e
+            db.chats().findActive(Sources.CALLS_ID, CALLS_KEY) ?: throw e
         }
     }
 
@@ -144,6 +146,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     private companion object {
         const val SQL_CHUNK = 500
         const val CALLS_KEY = "calls"
+        val LEGACY_CALLS_KEYS = listOf("calls:calls", "calls:llamadas")
 
         /** A call has two people: its chat starts with two (docs/DIARIZATION.md S25). */
         const val CALL_SPEAKERS = 2

@@ -116,6 +116,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lalogo.psstext.R
 import dev.lalogo.psstext.data.db.Attribution
+import dev.lalogo.psstext.data.db.showsSender
 import dev.lalogo.psstext.data.db.NoteItem
 import dev.lalogo.psstext.data.db.NoteStatus
 import dev.lalogo.psstext.data.db.VoiceNote
@@ -654,7 +655,7 @@ private val HIDE_BLUR = 10.dp
 
 @Composable
 private fun NoteStatusBlock(item: NoteItem, state: ChatUiState, host: NoteHost) {
-    NoteHeader(item, state.chat?.isGroup == true)
+    NoteHeader(item, state.chat?.showsSender == true)
     if (item.note.attribution == Attribution.UNCONFIRMED) ConfirmBanner(item.note.id, state.chat?.title ?: stringResource(R.string.no_chat), host)
     StatusAction(item.note, state, host)
 }
@@ -676,9 +677,9 @@ private fun NoteCorner(item: NoteItem, host: NoteHost, canSummarize: Boolean) {
 
 /** Sender, status and favorite. It draws nothing for a done note of a private chat: no empty row. */
 @Composable
-private fun NoteHeader(item: NoteItem, isGroup: Boolean) {
+private fun NoteHeader(item: NoteItem, showSender: Boolean) {
     val note = item.note
-    val sender = note.sender?.takeIf { isGroup }
+    val sender = note.sender?.takeIf { showSender }
     if (sender == null && note.status == NoteStatus.DONE && !note.favorite) return
     Column {
         sender?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
