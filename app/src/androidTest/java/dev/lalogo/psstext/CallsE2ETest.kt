@@ -8,8 +8,8 @@ import java.io.File
 import java.util.regex.Pattern
 
 /**
- * E2E-CALLS (docs/INGEST-FAILURES.md C1, C3, C6): the user grants the folder of a call recorder. New recordings become notes in a
- * chat of the contact in the file name. An old file, a text file and a file with no contact are handled by the rules.
+ * E2E-CALLS (docs/INGEST-FAILURES.md C1, C3, C6): the user grants the folder of a call recorder. New recordings become notes in the one
+ * chat "Calls". The sender of a note is the contact in the file name. An old file, a text file and a file with no contact are handled by the rules.
  */
 class CallsE2ETest {
     private val e = E2E("calls")
@@ -33,7 +33,7 @@ class CallsE2ETest {
     }
 
     @Test
-    fun calls_folder_becomes_chats() {
+    fun calls_folder_fills_calls_chat() {
         e.resetApp()
         e.sh("rm -rf /storage/emulated/0/Recordings; mkdir -p \"$dir\"")
         // C1: a file from before the grant is not read.
@@ -52,14 +52,14 @@ class CallsE2ETest {
         // A scan runs each time the app comes to the front.
         e.device.pressHome()
         e.launch()
-        val rows = e.waitDb(240_000, "SELECT c.title, c.source, n.status, t.text FROM note n JOIN chat c ON c.id = n.chatId LEFT JOIN transcript t ON t.noteId = n.id") { r ->
+        val rows = e.waitDb(240_000, "SELECT c.title, c.source, n.sender, n.status, t.text FROM note n JOIN chat c ON c.id = n.chatId LEFT JOIN transcript t ON t.noteId = n.id") { r ->
             r.size >= 4 && r.all { it["status"] == "DONE" }
         }
         e.screenshot("home")
-        val titles = rows.map { it["title"] }.toSet()
+        val senders = rows.map { it["sender"] }.toSet()
         e.report.put("rows", rows.toString())
         e.write()
-        val expected = setOf("Maria Lopez", "Pedro", "+34600123456", "Calls")
-        assertTrue(e.report.toString(2), titles == expected && rows.size == 4 && rows.all { it["source"] == "calls" && !it["text"].isNullOrBlank() })
+        val expected = setOf("Maria Lopez", "Pedro", "+34600123456", null)
+        assertTrue(e.report.toString(2), senders == expected && rows.size == 4 && rows.all { it["title"] == "Calls" && it["source"] == "calls" && !it["text"].isNullOrBlank() })
     }
 }

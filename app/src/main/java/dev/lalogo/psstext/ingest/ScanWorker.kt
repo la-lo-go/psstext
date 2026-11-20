@@ -16,7 +16,6 @@ import dev.lalogo.psstext.data.db.Chat
 import dev.lalogo.psstext.data.db.NoteStatus
 import dev.lalogo.psstext.data.db.NotificationHint
 import dev.lalogo.psstext.data.db.VoiceNote
-import dev.lalogo.psstext.search.Normalizer
 import dev.lalogo.psstext.work.TranscribeScheduler
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -73,14 +72,14 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     /**
-     * A call recording has no notification. The file name gives the contact, and every recording is transcribed: the recorder
-     * writes both sides of a call, so there is no "sent note" rule (docs/INGEST-FAILURES.md C6, C15). No retry is needed.
+     * A call recording has no notification. It goes to the one Calls chat, and the file name gives the sender. Every recording is
+     * transcribed: the recorder writes both sides of a call, so there is no "sent note" rule (docs/INGEST-FAILURES.md C6, C15). No retry is needed.
      */
     private suspend fun ingestCall(file: FoundFile): Long? {
-        val chat = callChat(CallName.title(file.name))
+        val chat = callChat()
         val (status, detail) = if (chat.autoOn) NoteStatus.QUEUED to null else NoteStatus.SKIPPED to "auto_off"
         val note = VoiceNote(
-            chatId = chat.id, sender = null, documentId = file.documentId, uri = file.uri.toString(), receivedAt = file.lastModified,
+            chatId = chat.id, sender = CallName.title(file.name), documentId = file.documentId, uri = file.uri.toString(), receivedAt = file.lastModified,
             durationMs = AudioDecoder.durationMs(applicationContext, file.uri) ?: 0L, status = status, attribution = Attribution.CONFIRMED, detail = detail,
         )
         val noteId = db.notes().insert(note)
@@ -88,10 +87,10 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         return null
     }
 
-    /** One chat for each contact. The key is the normalized name, so "María" and "Maria" are one chat (C7). */
-    private suspend fun callChat(name: String?): Chat {
-        val title = name ?: applicationContext.getString(R.string.calls_chat)
-        val key = "calls:" + Normalizer.normalize(title)
+    /** The key is fixed: it must not follow the language of the title (C7). */
+    private suspend fun callChat(): Chat {
+        val key = CALLS_KEY
+        val title = applicationContext.getString(R.string.calls_chat)
         db.chats().findActive(Sources.CALLS_ID, key)?.let { return it }
         val chat = Chat(source = Sources.CALLS_ID, key = key, title = title, speakers = CALL_SPEAKERS)
         return try {
@@ -144,6 +143,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     private companion object {
         const val SQL_CHUNK = 500
+        const val CALLS_KEY = "calls"
 
         /** A call has two people: its chat starts with two (docs/DIARIZATION.md S25). */
         const val CALL_SPEAKERS = 2
