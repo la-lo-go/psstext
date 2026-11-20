@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -54,6 +55,8 @@ data class HomeUiState(
     val pickUris: List<Uri> = emptyList(),
     val running: Int = 0,
     val queued: Int = 0,
+    /** IDs of the chats that the user selected. Only chats that are in the list. */
+    val selected: Set<Long> = emptySet(),
 ) {
     val searching: Boolean get() = query.isNotBlank() && found?.query != query
 }
@@ -72,6 +75,7 @@ class HomeViewModel(
 ) : ViewModel() {
     private val queryFlow = MutableStateFlow("")
     private val pick = MutableStateFlow<List<Uri>>(emptyList())
+    private val selection = MutableStateFlow<Set<Long>>(emptySet())
 
     /** The text field reads this flow directly: the combined state comes one dispatch later. */
     val query: StateFlow<String> = queryFlow.asStateFlow()
@@ -88,7 +92,7 @@ class HomeViewModel(
         repo.notes.observeQueue(),
     ) { summaries, unassigned, actions, s, queue -> ChatsPart(summaries, unassigned, actions, s.onboardingDone && s.grants.isEmpty(), s.grants, queue) }
 
-    val state: StateFlow<HomeUiState> = combine(chats, queryFlow, found, pick) { c, q, f, p ->
+    val state: StateFlow<HomeUiState> = combine(chats, queryFlow, found, pick, selection) { c, q, f, p, sel ->
         HomeUiState(
             loaded = true,
             tokens = QueryParser.parse(q).tokens.filter { it.operator != null || !it.valid },
@@ -103,6 +107,8 @@ class HomeViewModel(
             pickUris = p,
             running = c.queue.running,
             queued = c.queue.queued,
+            // An ID that left the list (deleted, archived or merged elsewhere) leaves the selection.
+            selected = sel intersect c.summaries.mapTo(HashSet()) { it.chat.id },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -130,15 +136,47 @@ class HomeViewModel(
         viewModelScope.launch { repo.renameChat(chat.id, title) }
     }
 
-    fun merge(source: Chat, target: Chat) {
-        viewModelScope.launch { repo.mergeChats(source.id, target.id) }
+    fun toggleSelected(chatId: Long) = selection.update { if (chatId in it) it - chatId else it + chatId }
+
+    fun clearSelection() {
+        selection.value = emptySet()
     }
 
-    /** The job runs in the ViewModel scope. The screen awaits the trashed note IDs for its Undo. */
-    fun deleteChat(chat: Chat): Deferred<List<Long>> = viewModelScope.async { repo.trashChat(chat.id) }
+    private fun chosen(): List<Chat> = state.value.let { s -> (s.pinned + s.others).map { it.chat }.filter { it.id in s.selected } }
 
-    fun restoreChat(chatId: Long, noteIds: List<Long>) {
-        viewModelScope.launch { repo.restoreChat(chatId, noteIds) }
+    /** Unpins when all the selected chats are pinned, else pins them. */
+    fun pinSelected() {
+        val chats = chosen()
+        val on = !chats.all { it.pinned }
+        clearSelection()
+        viewModelScope.launch { chats.forEach { repo.updateChat(it.copy(pinned = on)) } }
+    }
+
+    /** Returns the archived chats for the Undo of the screen. */
+    fun archiveSelected(): List<Chat> = chosen().also {
+        clearSelection()
+        setArchivedAll(it, true)
+    }
+
+    fun setArchivedAll(chats: List<Chat>, on: Boolean) {
+        viewModelScope.launch { chats.forEach { repo.updateChat(it.copy(archived = on)) } }
+    }
+
+    /** Moves the notes of every chat in [sources] to [target]. */
+    fun merge(sources: List<Chat>, target: Chat) {
+        clearSelection()
+        viewModelScope.launch { sources.filter { it.id != target.id }.forEach { repo.mergeChats(it.id, target.id) } }
+    }
+
+    /** The job runs in the ViewModel scope. The screen awaits the trashed note IDs of each chat for its Undo. */
+    fun deleteSelected(): Deferred<Map<Long, List<Long>>> {
+        val chats = chosen()
+        clearSelection()
+        return viewModelScope.async { chats.associate { it.id to repo.trashChat(it.id) } }
+    }
+
+    fun restoreChats(trashed: Map<Long, List<Long>>) {
+        viewModelScope.launch { trashed.forEach { (chatId, noteIds) -> repo.restoreChat(chatId, noteIds) } }
     }
 
     fun deleteUnassigned(): Deferred<List<Long>> = viewModelScope.async { repo.trashUnassigned() }

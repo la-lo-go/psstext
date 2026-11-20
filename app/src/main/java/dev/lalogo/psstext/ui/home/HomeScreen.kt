@@ -1,5 +1,6 @@
 package dev.lalogo.psstext.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
@@ -75,7 +76,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -99,7 +102,6 @@ import dev.lalogo.psstext.ui.components.ChatAvatar
 import dev.lalogo.psstext.ui.components.ChatPicker
 import dev.lalogo.psstext.ui.components.ConfirmDialog
 import dev.lalogo.psstext.ui.components.EmptyState
-import dev.lalogo.psstext.ui.components.MergeConfirmDialog
 import dev.lalogo.psstext.ui.components.NoteStatusChip
 import dev.lalogo.psstext.ui.components.PsstextButton
 import dev.lalogo.psstext.ui.components.PsstextDialog
@@ -141,21 +143,21 @@ private val menuEntries = listOf(
 /** A dialog that a row menu opens. */
 private sealed interface HomeDialog {
     data class Rename(val chat: Chat) : HomeDialog
-    data class MergePick(val chat: Chat) : HomeDialog
-    data class MergeConfirm(val source: Chat, val target: Chat) : HomeDialog
+    /** The user chooses which of the selected [chats] to keep. */
+    data class MergeKeep(val chats: List<Chat>) : HomeDialog
+    data class MergeConfirm(val sources: List<Chat>, val target: Chat) : HomeDialog
     data object MoveAll : HomeDialog
 }
 
 /**
- * Chat actions of one row. Pin and archive exist as swipe, long-press menu and accessibility custom actions.
- * Rename exists as menu item and custom action. [deleteAll] trashes the notes of "No chat".
+ * Chat actions of one row. Pin and archive exist as swipe and accessibility custom actions, and in the selection bar.
+ * A long press and, in the selection mode, a tap call [toggle]. [deleteAll] trashes the notes of "No chat".
  */
 private class RowActions(
     val open: (Long?) -> Unit,
+    val toggle: (Long) -> Unit,
     val pin: (Chat, Boolean) -> Unit,
     val archive: (Chat) -> Unit,
-    val mute: (Chat, Boolean) -> Unit,
-    val delete: (Chat) -> Unit,
     val deleteAll: () -> Unit,
     val dialog: (HomeDialog) -> Unit,
 )
@@ -172,16 +174,16 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
     val filePicker = rememberLauncherForActivityResult(PickAudioFiles(), vm::filesPicked)
     val archived = stringResource(R.string.home_archived)
     val undo = stringResource(R.string.home_undo)
-    val chatDeleted = stringResource(R.string.home_chat_deleted)
     val resources = LocalResources.current
     var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     // The trash job runs in the ViewModel scope. Only the snackbar ends when Home leaves the screen.
-    fun undoable(job: Deferred<List<Long>>, message: (Int) -> String, restore: (List<Long>) -> Unit) = scope.launch {
-        val ids = job.await()
-        if (snackbar.showSnackbar(message(ids.size), undo, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) restore(ids)
+    fun <T> undoable(job: Deferred<T>, message: (T) -> String, restore: (T) -> Unit) = scope.launch {
+        val result = job.await()
+        if (snackbar.showSnackbar(message(result), undo, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) restore(result)
     }
     val actions = RowActions(
         open = onOpenChat,
+        toggle = vm::toggleSelected,
         pin = vm::setPinned,
         archive = { chat ->
             vm.setArchived(chat, true)
@@ -189,16 +191,31 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
                 if (snackbar.showSnackbar(archived, undo, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) vm.setArchived(chat, false)
             }
         },
-        mute = vm::setMuted,
-        delete = { chat -> undoable(vm.deleteChat(chat), { chatDeleted }) { vm.restoreChat(chat.id, it) } },
-        deleteAll = { undoable(vm.deleteUnassigned(), { resources.getQuantityString(R.plurals.home_notes_deleted, it, it) }, vm::restoreNotes) },
+        deleteAll = { undoable(vm.deleteUnassigned(), { resources.getQuantityString(R.plurals.home_notes_deleted, it.size, it.size) }, vm::restoreNotes) },
         dialog = { dialog = it },
     )
+    val chosen = remember(state.pinned, state.others, state.selected) { (state.pinned + state.others).map(ChatSummary::chat).filter { it.id in state.selected } }
+    val selection = SelectionActions(
+        close = vm::clearSelection,
+        merge = { dialog = HomeDialog.MergeKeep(chosen) },
+        pin = vm::pinSelected,
+        archive = {
+            val chats = vm.archiveSelected()
+            scope.launch {
+                val message = resources.getQuantityString(R.plurals.home_chats_archived, chats.size, chats.size)
+                if (snackbar.showSnackbar(message, undo, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) vm.setArchivedAll(chats, false)
+            }
+        },
+        delete = { undoable(vm.deleteSelected(), { resources.getQuantityString(R.plurals.home_chats_deleted, it.size, it.size) }, vm::restoreChats) },
+        mute = { chosen.singleOrNull()?.let { vm.setMuted(it, !it.muted) }; vm.clearSelection() },
+        rename = { chosen.singleOrNull()?.let { dialog = HomeDialog.Rename(it) } },
+    )
+    BackHandler(enabled = chosen.isNotEmpty(), onBack = vm::clearSelection)
     val selected = selectedChatId.takeIf { hasSelection }
     val transcribeLabel = stringResource(R.string.home_transcribe_file)
     var choosingSource by rememberSaveable { mutableStateOf(false) }
     Scaffold(
-        topBar = { HomeTopBar(query, state.tokens, vm, onNavigate) },
+        topBar = { if (chosen.isEmpty()) HomeTopBar(query, state.tokens, vm, onNavigate) else HomeSelectionBar(chosen, selection) },
         snackbarHost = { PsstextSnackbarHost(snackbar) },
         floatingActionButton = {
             // A plain "+" imports audio files to transcribe.
@@ -254,15 +271,23 @@ private fun SourceStartSheet(sources: List<Source>, grants: Map<String, SourceGr
 private fun HomeDialogs(dialog: HomeDialog, chats: List<Chat>, vm: HomeViewModel, onChange: (HomeDialog?) -> Unit) {
     val close = { onChange(null) }
     when (dialog) {
-        is HomeDialog.Rename -> RenameDialog(dialog.chat.title, { vm.rename(dialog.chat, it); close() }, close)
-        is HomeDialog.MergePick -> ChatPicker(
-            stringResource(R.string.home_merge_title),
-            chats.filter { it.id != dialog.chat.id },
+        is HomeDialog.Rename -> RenameDialog(dialog.chat.title, { vm.rename(dialog.chat, it); vm.clearSelection(); close() }, close)
+        is HomeDialog.MergeKeep -> ChatPicker(
+            stringResource(R.string.home_merge_keep_title),
+            dialog.chats,
             "merge",
-            onPick = { onChange(HomeDialog.MergeConfirm(dialog.chat, it)) },
+            onPick = { onChange(HomeDialog.MergeConfirm(dialog.chats, it)) },
             onDismiss = close,
         )
-        is HomeDialog.MergeConfirm -> MergeConfirmDialog(dialog.source.title, dialog.target.title, { vm.merge(dialog.source, dialog.target); close() }, close)
+        is HomeDialog.MergeConfirm -> ConfirmDialog(
+            title = stringResource(R.string.home_merge_confirm_title, dialog.target.title),
+            text = stringResource(R.string.home_merge_many_confirm_text, dialog.sources.size - 1, dialog.target.title),
+            confirmLabel = stringResource(R.string.home_merge),
+            confirmTag = "confirm_merge",
+            onConfirm = { vm.merge(dialog.sources, dialog.target); close() },
+            onDismiss = close,
+            icon = R.drawable.ic_drive_file_move,
+        )
         HomeDialog.MoveAll -> ChatPicker(
             stringResource(R.string.home_move_all_title),
             chats,
@@ -399,23 +424,25 @@ private fun LazyListScope.chatItems(state: HomeUiState, selected: Long?, hasSele
     }
     if (state.pinned.isNotEmpty()) {
         item(key = "h_pinned") { SectionHeader(stringResource(R.string.home_pinned)) }
-        segmentedItems(state.pinned, key = { it.chat.id }) { seg, it -> ChatRow(it, seg, selected == it.chat.id, actions) }
+        segmentedItems(state.pinned, key = { it.chat.id }) { seg, it -> ChatRow(it, seg, selected == it.chat.id, state.selected, actions) }
         item(key = "h_chats") { SectionHeader(stringResource(R.string.home_chats)) }
     }
     // "Unassigned" is the last row of the chats group, so it reads as one more chat and not as a loose row.
     val count = state.others.size + if (state.unassigned > 0) 1 else 0
-    itemsIndexed(state.others, key = { _, it -> it.chat.id }) { i, it -> ChatRow(it, Segment(i, count), selected == it.chat.id, actions) }
-    if (state.unassigned > 0) item(key = "none") { NoChatRow(Segment(count - 1, count), state.unassigned, state.unassignedActions, hasSelection && selected == null, actions) }
+    itemsIndexed(state.others, key = { _, it -> it.chat.id }) { i, it -> ChatRow(it, Segment(i, count), selected == it.chat.id, state.selected, actions) }
+    if (state.unassigned > 0) item(key = "none") { NoChatRow(Segment(count - 1, count), state.unassigned, state.unassignedActions, hasSelection && selected == null, state.selected.isNotEmpty(), actions) }
 }
 
 /** Rows of a group sit 16 dp from the screen edges, as the search bar, with the segmented gap between them. */
 private val RowPadding = Modifier.padding(horizontal = 16.dp).padding(bottom = SegmentGap)
 
 @Composable
-private fun ChatRow(s: ChatSummary, segment: Segment, selected: Boolean, actions: RowActions) {
+private fun ChatRow(s: ChatSummary, segment: Segment, open: Boolean, picked: Set<Long>, actions: RowActions) {
     val chat by rememberUpdatedState(s.chat)
     val swipe = rememberSwipeToDismissBoxState()
-    var menu by remember { mutableStateOf(false) }
+    val checked = s.chat.id in picked
+    val selecting = picked.isNotEmpty()
+    val selectedLabel = stringResource(R.string.home_row_selected)
     // The swipe runs the action and returns to rest. An archived chat leaves the list anyway.
     LaunchedEffect(swipe.currentValue) {
         when (swipe.currentValue) {
@@ -433,19 +460,23 @@ private fun ChatRow(s: ChatSummary, segment: Segment, selected: Boolean, actions
     SwipeToDismissBox(
         state = swipe,
         modifier = RowPadding.clip(segmentShape(segment)),
+        enableDismissFromStartToEnd = !selecting,
+        enableDismissFromEndToStart = !selecting,
         backgroundContent = { SwipeBackground(swipe.dismissDirection, pinLabel, archiveLabel) },
     ) {
         SegmentedChatRow(
             segment,
             s.chat.title,
             s.lastHiddenBy?.let { stringResource(R.string.notify_hidden, it) } ?: s.lastText ?: stringResource(R.string.home_no_text),
-            selected,
-            leading = { ChatAvatar(s.chat.title, s.chat.avatarPath, isGroup = s.chat.isGroup, size = AVATAR_SIZE) },
+            open || checked,
+            leading = { if (checked) SelectedAvatar(AVATAR_SIZE) else ChatAvatar(s.chat.title, s.chat.avatarPath, isGroup = s.chat.isGroup, size = AVATAR_SIZE) },
             trailing = { RowTrailing(s.lastAt?.let { shortTime(context, it) }, ActionCount(s.actionCount, s.failedCount), s.chat.pinned) },
-            onClick = { actions.open(s.chat.id) },
-            onLongClick = { menu = true },
+            onClick = { if (selecting) actions.toggle(s.chat.id) else actions.open(s.chat.id) },
+            onLongClick = { actions.toggle(s.chat.id) },
             modifier = Modifier
                 .semantics {
+                    if (selecting) selected = checked
+                    if (checked) stateDescription = selectedLabel
                     customActions = listOf(
                         CustomAccessibilityAction(renameLabel) { actions.dialog(HomeDialog.Rename(chat)); true },
                         CustomAccessibilityAction(pinLabel) { actions.pin(chat, !chat.pinned); true },
@@ -455,27 +486,6 @@ private fun ChatRow(s: ChatSummary, segment: Segment, selected: Boolean, actions
                 .testTag("chat_row_${s.chat.id}"),
         )
     }
-    if (menu) ChatRowSheet(chat, pinLabel, archiveLabel, renameLabel, actions) { menu = false }
-}
-
-@Composable
-private fun ChatRowSheet(chat: Chat, pinLabel: String, archiveLabel: String, renameLabel: String, actions: RowActions, onDismiss: () -> Unit) {
-    val muteLabel = stringResource(if (chat.muted) R.string.home_unmute else R.string.home_mute)
-    val mergeLabel = stringResource(R.string.home_merge_with)
-    val deleteLabel = stringResource(R.string.home_delete_chat)
-    ActionSheet(
-        title = null,
-        actions = listOf(
-            SheetAction("row_menu_rename", renameLabel, R.drawable.ic_edit) { actions.dialog(HomeDialog.Rename(chat)) },
-            SheetAction("row_pin", pinLabel, R.drawable.ic_push_pin) { actions.pin(chat, !chat.pinned) },
-            SheetAction("row_archive", archiveLabel, R.drawable.ic_archive) { actions.archive(chat) },
-            SheetAction("row_mute", muteLabel, if (chat.muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { actions.mute(chat, !chat.muted) },
-            SheetAction("row_merge", mergeLabel, R.drawable.ic_drive_file_move, group = 1) { actions.dialog(HomeDialog.MergePick(chat)) },
-            SheetAction("row_delete", deleteLabel, R.drawable.ic_delete, destructive = true) { actions.delete(chat) },
-        ),
-        onDismiss = onDismiss,
-        header = { SheetHeader(chat.title) { ChatAvatar(chat.title, chat.avatarPath, isGroup = chat.isGroup) } },
-    )
 }
 
 /** Avatar and title on top of a long-press sheet, so the user sees which chat the actions change. */
@@ -527,7 +537,7 @@ private fun RowTrailing(time: String?, count: ActionCount, pinned: Boolean) {
 }
 
 @Composable
-private fun NoChatRow(segment: Segment, notes: Int, actionCount: ActionCount, selected: Boolean, actions: RowActions) {
+private fun NoChatRow(segment: Segment, notes: Int, actionCount: ActionCount, selected: Boolean, selecting: Boolean, actions: RowActions) {
     var menu by remember { mutableStateOf(false) }
     val noChat = stringResource(R.string.no_chat)
     SegmentedChatRow(
@@ -537,8 +547,9 @@ private fun NoChatRow(segment: Segment, notes: Int, actionCount: ActionCount, se
         selected,
         leading = { NoChatIcon() },
         trailing = { RowTrailing(null, actionCount, pinned = false) },
-        onClick = { actions.open(null) },
-        onLongClick = { menu = true },
+        // "No chat" cannot join a selection: a tap does nothing while chats are selected.
+        onClick = { if (!selecting) actions.open(null) },
+        onLongClick = { if (!selecting) menu = true },
         modifier = RowPadding.testTag("chat_row_none"),
     )
     if (!menu) return

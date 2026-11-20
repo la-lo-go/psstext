@@ -143,13 +143,11 @@
     <string name="home_save">Guardar</string>
     <string name="home_mute">Silenciar notificaciones</string>
     <string name="home_unmute">Activar notificaciones</string>
-    <string name="home_merge_with">Combinar con…</string>
     <string name="home_merge_title">Combinar con</string>
     <string name="home_merge_confirm_title">¿Combinar con %1$s?</string>
     <string name="home_merge_confirm_text">Todas las notas de %1$s pasan a %2$s. Las próximas notas de voz de %1$s también irán a %2$s.</string>
     <string name="home_merge">Combinar</string>
     <string name="home_delete_chat">Eliminar chat</string>
-    <string name="home_chat_deleted">Notas del chat movidas a la papelera</string>
     <string name="home_move_all">Mover todas a un chat…</string>
     <string name="home_move_all_title">Mover todas las notas a</string>
     <string name="home_delete_all">Eliminar todas</string>
@@ -157,6 +155,19 @@
         <item quantity="one">%1$d nota movida a la papelera</item>
         <item quantity="many">%1$d notas movidas a la papelera</item>
         <item quantity="other">%1$d notas movidas a la papelera</item>
+    </plurals>
+    <string name="home_merge_keep_title">¿Qué chat conservar?</string>
+    <string name="home_merge_many_confirm_text">Las notas de los otros %1$d chats pasan a %2$s. Las futuras notas de voz de estos chats también van a %2$s.</string>
+    <string name="home_row_selected">Seleccionado</string>
+    <plurals name="home_chats_deleted">
+        <item quantity="one">%1$d chat movido a la papelera</item>
+        <item quantity="many">%1$d chats movidos a la papelera</item>
+        <item quantity="other">%1$d chats movidos a la papelera</item>
+    </plurals>
+    <plurals name="home_chats_archived">
+        <item quantity="one">%1$d chat archivado</item>
+        <item quantity="many">%1$d chats archivados</item>
+        <item quantity="other">%1$d chats archivados</item>
     </plurals>
     <string name="chat_today">Hoy</string>
     <string name="chat_yesterday">Ayer</string>

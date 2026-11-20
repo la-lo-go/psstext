@@ -141,19 +141,28 @@
     <string name="home_save">Save</string>
     <string name="home_mute">Mute notifications</string>
     <string name="home_unmute">Unmute notifications</string>
-    <string name="home_merge_with">Merge with…</string>
     <string name="home_merge_title">Merge with</string>
     <string name="home_merge_confirm_title">Merge into %1$s?</string>
     <string name="home_merge_confirm_text">All the notes of %1$s move to %2$s. Future voice notes of %1$s also go to %2$s.</string>
     <string name="home_merge">Merge</string>
     <string name="home_delete_chat">Delete chat</string>
-    <string name="home_chat_deleted">Notes of the chat moved to Trash</string>
     <string name="home_move_all">Move all to a chat…</string>
     <string name="home_move_all_title">Move all notes to</string>
     <string name="home_delete_all">Delete all</string>
     <plurals name="home_notes_deleted">
         <item quantity="one">%1$d note moved to Trash</item>
         <item quantity="other">%1$d notes moved to Trash</item>
+    </plurals>
+    <string name="home_merge_keep_title">Keep which chat?</string>
+    <string name="home_merge_many_confirm_text">The notes of the other %1$d chats move to %2$s. Future voice notes of these chats also go to %2$s.</string>
+    <string name="home_row_selected">Selected</string>
+    <plurals name="home_chats_deleted">
+        <item quantity="one">%1$d chat moved to Trash</item>
+        <item quantity="other">%1$d chats moved to Trash</item>
+    </plurals>
+    <plurals name="home_chats_archived">
+        <item quantity="one">%1$d chat archived</item>
+        <item quantity="other">%1$d chats archived</item>
     </plurals>
     <string name="chat_today">Today</string>
     <string name="chat_yesterday">Yesterday</string>
