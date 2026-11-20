@@ -76,7 +76,7 @@ A voice print does not depend on the language, so a model trained on Chinese and
 | S22 | "Transcribe again" with another number of people. | The dialog has a "People speaking" choice. The new turns replace the old ones. |
 | S23 | Backup and restore. | The turns and the chat setting are in the backup file. An older file has neither: the chat is off and the note has no turns. |
 | S24 | Copy, share, export and the notification. | They use the lines with labels ("Speaker 1: ..."). The export formats are in `docs/EXPORT-FAILURES.md` X13. |
-| S25 | The default of a chat. | Chats from the call recorder folder start with 2 people. Every other chat starts with separation off. A change of the setting does not touch old notes (S22 does). |
+| S25 | The default of a chat. | All call recordings are in the one chat "Calls", which starts with 2 people. The setting is for every contact of that chat. Every other chat starts with separation off. A change of the setting does not touch old notes (S22 does). |
 | S26 | The models stay in memory. | The separation loads the pack, runs once for one note, and releases the models. |
 | S27 | The pack is deleted while a note runs. | The next note finds no pack (S1). The running note ends as usual: the files are open. |
 | S28 | The pack download is on mobile data. | Same rules as every download: Wi-Fi only by default (`docs/DOWNLOAD-FAILURES.md` D2, D3). |
