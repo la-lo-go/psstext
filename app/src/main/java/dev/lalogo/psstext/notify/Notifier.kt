@@ -221,9 +221,9 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
      */
     suspend fun progress(done: Int, total: Int, noteId: Long): Notification {
         val title = context.getString(R.string.transcribing_progress, done + 1, total)
-        val lockScreen = NotificationCompat.Builder(context, CHANNEL_WORK).setSmallIcon(R.drawable.ic_stat_psstext).setContentTitle(title).setProgress(total, done, false).build()
+        val lockScreen = NotificationCompat.Builder(context, CHANNEL_WORK).setSmallIcon(R.drawable.ic_stat_psstext_working).setContentTitle(title).setProgress(total, done, false).build()
         return NotificationCompat.Builder(context, CHANNEL_WORK)
-            .setSmallIcon(R.drawable.ic_stat_psstext)
+            .setSmallIcon(R.drawable.ic_stat_psstext_working)
             .setContentTitle(title)
             .setContentText(queueSubject(noteId))
             .setOngoing(true)
