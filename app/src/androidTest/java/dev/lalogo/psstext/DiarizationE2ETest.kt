@@ -42,13 +42,14 @@ class DiarizationE2ETest {
         e.device.wait(Until.hasObject(By.pkg(APP)), WAIT)
     }
 
-    private fun rowFor(title: String) = e.query(
+    // All calls are in the one chat "Calls"; the contact of the file name is the sender of the note.
+    private fun rowFor(sender: String) = e.query(
         "SELECT n.id AS note, n.status, c.id AS chat, c.speakers, t.turnsJson, t.createdAt, t.processingMs, t.text FROM note n JOIN chat c ON c.id = n.chatId " +
-            "LEFT JOIN transcript t ON t.noteId = n.id WHERE c.title = '$title'",
+            "LEFT JOIN transcript t ON t.noteId = n.id WHERE n.sender = '$sender'",
     ).firstOrNull()
 
-    private fun waitDone(title: String, after: Long = 0): Map<String, String?> {
-        val rows = e.waitDb(600_000, "SELECT n.status, t.createdAt, c.title FROM note n JOIN chat c ON c.id = n.chatId LEFT JOIN transcript t ON t.noteId = n.id WHERE c.title = '$title'") { r ->
+    private fun waitDone(sender: String, after: Long = 0): Map<String, String?> {
+        val rows = e.waitDb(600_000, "SELECT n.status, t.createdAt FROM note n LEFT JOIN transcript t ON t.noteId = n.id WHERE n.sender = '$sender'") { r ->
             r.firstOrNull()?.let { it["status"] == "DONE" && (it["createdAt"]?.toLongOrNull() ?: 0L) > after } == true
         }
         return rows.first()
@@ -75,8 +76,8 @@ class DiarizationE2ETest {
         return best.toDouble() / turns.length().coerceAtLeast(1)
     }
 
-    private fun retranscribe(title: String) {
-        val row = rowFor(title)!!
+    private fun retranscribe(sender: String) {
+        val row = rowFor(sender)!!
         e.goHome()
         e.tap("chat_row_${row["chat"]}")
         e.tap("note_menu_${row["note"]}")
@@ -101,8 +102,9 @@ class DiarizationE2ETest {
         val twoTurns = turns(two)
         val accuracy = accuracy(twoTurns, "call_2speakers.amr")
         val trioDefault = rowFor("Trio")
-        // The chat of a call recorder starts with two people. A fixed number of 3 never gives more than 3 speakers. The 8 kHz voices of the clip can still merge into 2 (docs/DIARIZATION.md section 5).
-        e.sh("am broadcast -n $APP/.debug.TestHooks -a dev.lalogo.psstext.debug.SQL --es sql \"UPDATE chat SET speakers = 3 WHERE title = 'Trio'\"")
+        // The Calls chat starts with two people. A fixed number of 3 never gives more than 3 speakers. The 8 kHz voices of the clip can still merge into 2 (docs/DIARIZATION.md section 5).
+        // The setting is for the whole chat, so only the note of Trio is transcribed again: Pablo keeps its 2-speaker result.
+        e.sh("am broadcast -n $APP/.debug.TestHooks -a dev.lalogo.psstext.debug.SQL --es sql \"UPDATE chat SET speakers = 3 WHERE source = 'calls'\"")
         val before = trioDefault?.get("createdAt")?.toLongOrNull() ?: 0L
         retranscribe("Trio")
         waitDone("Trio", after = before)
