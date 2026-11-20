@@ -157,7 +157,11 @@
         <item quantity="other">%1$d notas movidas a la papelera</item>
     </plurals>
     <string name="home_merge_keep_title">¿Qué chat conservar?</string>
-    <string name="home_merge_many_confirm_text">Las notas de los otros %1$d chats pasan a %2$s. Las futuras notas de voz de estos chats también van a %2$s.</string>
+    <plurals name="home_merge_many_confirm_text">
+        <item quantity="one">Las notas del otro chat pasan a %2$s. Las futuras notas de voz de ese chat también van a %2$s.</item>
+        <item quantity="many">Las notas de los otros %1$d chats pasan a %2$s. Las futuras notas de voz de estos chats también van a %2$s.</item>
+        <item quantity="other">Las notas de los otros %1$d chats pasan a %2$s. Las futuras notas de voz de estos chats también van a %2$s.</item>
+    </plurals>
     <string name="home_row_selected">Seleccionado</string>
     <plurals name="home_chats_deleted">
         <item quantity="one">%1$d chat movido a la papelera</item>

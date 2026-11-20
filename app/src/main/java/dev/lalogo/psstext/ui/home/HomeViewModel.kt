@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -91,6 +92,8 @@ class HomeViewModel(
         settings.settings,
         repo.notes.observeQueue(),
     ) { summaries, unassigned, actions, s, queue -> ChatsPart(summaries, unassigned, actions, s.onboardingDone && s.grants.isEmpty(), s.grants, queue) }
+        // An ID that left the list (deleted, archived or merged elsewhere) leaves the selection for good.
+        .onEach { c -> selection.update { it intersect c.summaries.mapTo(HashSet()) { chat -> chat.chat.id } } }
 
     val state: StateFlow<HomeUiState> = combine(chats, queryFlow, found, pick, selection) { c, q, f, p, sel ->
         HomeUiState(
@@ -107,7 +110,6 @@ class HomeViewModel(
             pickUris = p,
             running = c.queue.running,
             queued = c.queue.queued,
-            // An ID that left the list (deleted, archived or merged elsewhere) leaves the selection.
             selected = sel intersect c.summaries.mapTo(HashSet()) { it.chat.id },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())

@@ -281,7 +281,7 @@ private fun HomeDialogs(dialog: HomeDialog, chats: List<Chat>, vm: HomeViewModel
         )
         is HomeDialog.MergeConfirm -> ConfirmDialog(
             title = stringResource(R.string.home_merge_confirm_title, dialog.target.title),
-            text = stringResource(R.string.home_merge_many_confirm_text, dialog.sources.size - 1, dialog.target.title),
+            text = pluralStringResource(R.plurals.home_merge_many_confirm_text, dialog.sources.size - 1, dialog.sources.size - 1, dialog.target.title),
             confirmLabel = stringResource(R.string.home_merge),
             confirmTag = "confirm_merge",
             onConfirm = { vm.merge(dialog.sources, dialog.target); close() },

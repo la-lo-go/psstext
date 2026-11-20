@@ -154,7 +154,10 @@
         <item quantity="other">%1$d notes moved to Trash</item>
     </plurals>
     <string name="home_merge_keep_title">Keep which chat?</string>
-    <string name="home_merge_many_confirm_text">The notes of the other %1$d chats move to %2$s. Future voice notes of these chats also go to %2$s.</string>
+    <plurals name="home_merge_many_confirm_text">
+        <item quantity="one">The notes of the other chat move to %2$s. Future voice notes of that chat also go to %2$s.</item>
+        <item quantity="other">The notes of the other %1$d chats move to %2$s. Future voice notes of these chats also go to %2$s.</item>
+    </plurals>
     <string name="home_row_selected">Selected</string>
     <plurals name="home_chats_deleted">
         <item quantity="one">%1$d chat moved to Trash</item>
