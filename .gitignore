@@ -8,3 +8,7 @@ local.properties
 .deps/
 e2e-artifacts/
 corpus-cache/
+keystore.properties
+*.jks
+*.keystore
+__pycache__/
