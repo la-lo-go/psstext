@@ -2,7 +2,8 @@
 
 Scope: `backup/BackupManager.kt` and the export, backup, and restore rows of the Settings screen. Plan: `docs/PLAN.md` sections 3 (Extras), 11.4, and 12 (H8). E2E-BACKUP checks the items with an ID.
 
-The backup file is UTF-8 JSON: `{format: "psstext-backup", version: 1, createdAt, chats, notes, transcripts, tags, noteTags}`.
+The backup file is UTF-8 JSON: `{format: "psstext-backup", version: 2, createdAt, chats, notes, transcripts, tags, noteTags, tagExamples}`.
+Version 1 has the same fields. It can contain the removed presets (B28).
 The export file is UTF-8 Markdown text, grouped by chat. The app cannot read an export file again.
 `restore` returns a result. The result codes are: `ok`, `format`, `version`, `invalid`, `io`, `data`.
 
@@ -44,3 +45,5 @@ The export file is UTF-8 Markdown text, grouped by chat. The app cannot read an 
 | B25 | Restored notes point to audio files that are not on this phone (other phone, deleted file). | Keep the text. The player shows that the file is missing. Restore does not check the files. |
 | B26 | The full-text index is not in sync after the restore. | The Room FTS triggers update the index on each insert and delete. |
 | B27 | A screen shows old data during the restore. | Room flows emit again after the transaction ends. |
+| B28 | A backup of version 1 brings back the removed Urgent and Sensitive presets. | In the restore transaction, apply the same rule as the database migration (`docs/CLASSIFY-FAILURES.md` K61). A category with a USER link stays as a plain user tag. |
+| B29 | The user makes a new category named Urgent after the removal, then restores a new backup. | The backup version is 2. Do not apply B28. The category stays as it is. |

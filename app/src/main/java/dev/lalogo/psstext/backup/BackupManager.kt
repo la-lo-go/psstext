@@ -111,7 +111,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
         Parsed.Bad("format")
     }
 
-    /** B21, B22: parents after children on delete, parents before children on insert. IDs stay the same. */
+    /** B21, B22, B28: parents after children on delete, parents before children on insert. IDs stay the same. */
     private suspend fun replaceAll(file: BackupFile) = db.withTransaction {
         val dao = db.backup()
         dao.clearHints()
@@ -126,6 +126,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
         dao.insertTags(file.tags.map { it.toEntity() })
         dao.insertNoteTags(file.noteTags.map { it.toEntity() })
         dao.insertTagExamples(file.tagExamples.map { it.toEntity() })
+        if (file.version < PRESETS_REMOVED_VERSION) AppDatabase.removeUrgentSensitive(db.openHelper.writableDatabase)
     }
 
     /** B23, B24. */
@@ -146,6 +147,9 @@ class BackupManager(private val context: Context, private val db: AppDatabase, p
 
     companion object {
         const val FORMAT = "psstext-backup"
-        const val VERSION = 1
+        const val VERSION = 2
+
+        /** Older backups can contain the removed presets. In later ones, a category with the same name is from the user (B29). */
+        private const val PRESETS_REMOVED_VERSION = 2
     }
 }

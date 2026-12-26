@@ -38,16 +38,18 @@ abstract class AppDatabase : RoomDatabase() {
 
         /**
          * The Urgent and Sensitive presets are gone. Delete each one with its examples and automatic links.
-         * A preset that still has a user link stays as a plain user tag.
+         * A preset that still has a user link stays as a plain user tag. The restore of an old backup uses the same rule.
          */
+        fun removeUrgentSensitive(db: SupportSQLiteDatabase) {
+            val ids = "SELECT id FROM tag WHERE $REMOVED_PRESETS"
+            db.execSQL("DELETE FROM note_tag WHERE source != 'USER' AND tagId IN ($ids)")
+            db.execSQL("DELETE FROM tag_example WHERE tagId IN ($ids)")
+            db.execSQL("DELETE FROM tag WHERE $REMOVED_PRESETS AND id NOT IN (SELECT tagId FROM note_tag)")
+            db.execSQL("UPDATE tag SET auto = 0, alert = 0, hide = 0 WHERE $REMOVED_PRESETS")
+        }
+
         private val REMOVE_URGENT_SENSITIVE = object : Migration(6, 7) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                val ids = "SELECT id FROM tag WHERE $REMOVED_PRESETS"
-                db.execSQL("DELETE FROM note_tag WHERE source != 'USER' AND tagId IN ($ids)")
-                db.execSQL("DELETE FROM tag_example WHERE tagId IN ($ids)")
-                db.execSQL("DELETE FROM tag WHERE $REMOVED_PRESETS AND id NOT IN (SELECT tagId FROM note_tag)")
-                db.execSQL("UPDATE tag SET auto = 0, alert = 0, hide = 0 WHERE $REMOVED_PRESETS")
-            }
+            override fun migrate(db: SupportSQLiteDatabase) = removeUrgentSensitive(db)
         }
 
         fun build(context: Context): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, NAME).addMigrations(REMOVE_URGENT_SENSITIVE).build()
