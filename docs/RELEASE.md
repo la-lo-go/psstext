@@ -99,6 +99,6 @@ If Google refuses it: use `dataSync` for all transcriptions, start the service o
 - [ ] Update from an older version with data, and restore of an old backup, on an emulator or a phone. The tests of the preset removal did not run on a device.
 - [ ] App lock, rotation and landscape on a physical phone. Tested on an emulator only.
 - [ ] Release build on a physical phone: automatic note, share-in, model download, translation.
-- [ ] 2 to 8 phone screenshots with demo data, in `phoneScreenshots/`.
+- [x] 2 to 8 phone screenshots with demo data, in `phoneScreenshots/`.
 - [ ] Video: share-in, transcription, model download, notification access.
 - [ ] `uv run tools/play/publish.py --check` passes.
