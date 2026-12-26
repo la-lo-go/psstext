@@ -247,6 +247,22 @@ interface HintDao {
     @Query("UPDATE hint SET usedByNoteId = :noteId WHERE id = :id")
     suspend fun markUsed(id: Long, noteId: Long)
 
+    /**
+     * Notes that also fit a hint of an other chat or sender, when both hints waited for a file at the same time
+     * (docs/ATTRIBUTION-FAILURES.md A28). Hint a belongs to note n. Hint b is unused or belongs to note m.
+     */
+    @Query(
+        """UPDATE note SET attribution = 'UNCONFIRMED' WHERE attribution = 'CONFIRMED' AND receivedAt > :since AND id IN (
+            SELECT n.id FROM note n
+            JOIN hint a ON a.usedByNoteId = n.id
+            JOIN hint b ON b.source = a.source AND (b.chatKey != a.chatKey OR b.sender != a.sender)
+            LEFT JOIN note m ON m.id = b.usedByNoteId
+            WHERE n.receivedAt > :since AND b.postedAt > :since
+            AND (b.durationMs IS NULL OR n.durationMs = 0 OR ABS(b.durationMs - n.durationMs) <= :toleranceMs)
+            AND b.postedAt - :leadMs <= n.receivedAt AND (m.id IS NULL OR a.postedAt - :leadMs <= m.receivedAt))""",
+    )
+    suspend fun unconfirmOverlaps(since: Long, toleranceMs: Long, leadMs: Long)
+
     @Query("DELETE FROM hint WHERE usedByNoteId IS NULL AND postedAt < :before")
     suspend fun deleteUnusedBefore(before: Long)
 

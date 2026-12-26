@@ -47,7 +47,9 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val now = System.currentTimeMillis()
         val scan = FolderScanner(applicationContext, settings).scan(now)
         val listenerOn = NotificationManagerCompat.getEnabledListenerPackages(applicationContext).contains(applicationContext.packageName)
-        return Look(scan.youngFiles, newFiles(scan.files).mapNotNull { ingest(it, listenerOn, now) }.minOrNull())
+        val retryAt = newFiles(scan.files).mapNotNull { ingest(it, listenerOn, now) }.minOrNull()
+        db.hints().unconfirmOverlaps(now - ATTRIBUTION_WINDOW_MS, DURATION_TOLERANCE_MS, HINT_LEAD_MS)
+        return Look(scan.youngFiles, retryAt)
     }
 
     /** A file already imported by share (same name and size) is not new: its note takes the folder document (I13). */
@@ -178,6 +180,9 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         /** A limit of its own: with a clock that moved back, a hint stays new for a long time (I52). */
         const val MAX_LOOKS = 30
         const val TIME_ONLY_SETTLE_MS = 5_000L
+
+        /** A notification can arrive this long after its file (docs/ATTRIBUTION-FAILURES.md A28). */
+        const val HINT_LEAD_MS = 5_000L
         const val YOUNG_FILE_RESCAN_MS = 5_000L
         const val YOUNG_HINT_RESCAN_MS = 30_000L
         const val RETRY_SLACK_MS = 1_000L

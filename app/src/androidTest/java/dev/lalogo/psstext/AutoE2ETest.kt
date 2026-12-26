@@ -19,7 +19,7 @@ private const val MAX_START_WAIT_MS = 4_000L
 private const val FOLDER = "/sdcard/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes"
 
 /**
- * E2E-AUTO, E2E-ATTRIB, E2E-GROUP, E2E-START, E2E-BATTERY. The test package plays WhatsApp: it posts MessagingStyle notifications
+ * E2E-AUTO, E2E-ATTRIB, E2E-GROUP, E2E-START, E2E-SWAP, E2E-BATTERY. The test package plays WhatsApp: it posts MessagingStyle notifications
  * in the WhatsApp format (docs/H0-SPIKE.md item 3) and writes PTT files into the voice notes folder.
  */
 class AutoE2ETest {
@@ -165,6 +165,30 @@ class AutoE2ETest {
         e.report.put("waits", waits)
         e.write("report-start.json")
         assertTrue(e.report.toString(2), allOk)
+    }
+
+    /** E2E-SWAP (docs/ATTRIBUTION-FAILURES.md A28): the first note is in the database before the second notification. */
+    @Test
+    fun same_length_is_unconfirmed() {
+        setUpSource()
+        val seconds = clip("en_03.opus").getDouble("durationSec")
+        post("Sara", "Sara", group = false, durationSec = seconds)
+        val first = drop("en_03.opus")
+        val before = e.waitDb(20_000, "SELECT attribution FROM note") { it.isNotEmpty() }.firstOrNull()?.get("attribution")
+        post("Tomas", "Tomas", group = false, durationSec = seconds)
+        val demoted = e.waitDb(20_000, "SELECT attribution FROM note") { r -> r.isNotEmpty() && r.all { it["attribution"] == "UNCONFIRMED" } }
+        val second = drop("en_03.opus")
+        waitNotes(2, setOf("DONE", "FAILED"))
+        Thread.sleep(15_000)
+        post("Luis", "Luis", group = false, durationSec = seconds)
+        val later = drop("en_03.opus")
+        waitNotes(3, setOf("DONE", "FAILED"))
+        val rows = notes()
+        val result = listOf(first, second, later).map { byFile(rows, it)?.get("attribution") }
+        e.report.put("firstBefore", before).put("firstAfterSecondHint", demoted.map { it["attribution"] }).put("result", JSONArray(result))
+            .put("rows", JSONArray(rows.map { JSONObject(it) })).put("hints", e.query("SELECT chatTitle, postedAt, durationMs, usedByNoteId FROM hint").toString())
+        e.write("report-swap.json")
+        assertTrue(e.report.toString(2), before == "CONFIRMED" && result == listOf("UNCONFIRMED", "UNCONFIRMED", "CONFIRMED"))
     }
 
     /** Writes one half of the clip, waits, and writes the rest. */
