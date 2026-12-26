@@ -1,1 +1,1 @@
-Transcribe WhatsApp voice notes automatically, on your phone. Private.
+Local AI models turn WhatsApp voice notes into text on your phone. No cloud.
