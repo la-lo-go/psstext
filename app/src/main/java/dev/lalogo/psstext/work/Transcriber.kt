@@ -125,40 +125,46 @@ class Transcriber(
         )
         val model = res.model ?: return needsModel(note, chat, res.neededLanguage ?: phoneLanguage(), installed.map { it.modelId }.toSet())
         db.notes().setStatus(note.id, NoteStatus.RUNNING)
-        val (t, samples) = try {
-            transcribe(note, model, res, speakers ?: chat?.speakers ?: 0)
+        val heard = try {
+            listen(note, model, res, speakers ?: chat?.speakers ?: 0)
         } catch (f: Failed) {
             db.notes().setStatus(note.id, NoteStatus.FAILED, f.kind)
             if (f.missing) db.notes().setFileMissing(note.id, true)
             return
         } catch (e: CancellationException) {
-            // Q6: the system stopped the job. WorkManager runs the request again.
+            // Q6: the system stopped the job before the engine had a result. WorkManager runs the request again.
             withContext(NonCancellable) { db.notes().setStatus(note.id, NoteStatus.QUEUED) }
             throw e
         }
-        // The transcript is safe in the database before the ML Kit native code runs (docs/ENGINE-FAILURES.md T5).
-        guard.around(note.id, CrashPhase.TRANSLATE) { enrich(t, chat, samples) }
-        // The original text: the model is multilingual (docs/CLASSIFY-FAILURES.md K28). Only this first pass can alert (K34).
-        val matches = categorizer.classifyNote(note.id, t.text)
-        notifier.transcribed(note.id, matches.map { it.tag })
+        // Q6: a job that the system stops during the recognition keeps its result. Else a long note starts from zero each time.
+        withContext(NonCancellable) { finish(note, chat, model, res, heard) }
     }
 
-    /** Decode, recognize and save. Returns the transcript and the sample count. */
-    private suspend fun transcribe(note: VoiceNote, model: CatalogModel, res: Resolution, people: Int): Pair<Transcript, Int> {
+    private class Heard(val result: EngineResult, val samples: Int, val ms: Long)
+
+    private suspend fun listen(note: VoiceNote, model: CatalogModel, res: Resolution, people: Int): Heard {
         val pcm = decode(note)
         val started = SystemClock.elapsedRealtime()
         val result = recognize(note.id, model, pcm, res.language, separate(note.id, pcm, people))
-        val t = save(note, model, result, SystemClock.elapsedRealtime() - started)
+        return Heard(result, pcm.size, SystemClock.elapsedRealtime() - started)
+    }
+
+    private suspend fun finish(note: VoiceNote, chat: Chat?, model: CatalogModel, res: Resolution, heard: Heard) {
+        val t = save(note, model, heard.result, heard.ms)
         // The current row, not [note]: a move to the trash or to another chat during the job stays (Q11).
         db.notes().get(note.id)?.let { current ->
             db.notes().update(
                 current.copy(
                     status = NoteStatus.DONE, detail = null, usedFallbackModel = res.fallback, fileMissing = false,
-                    durationMs = current.durationMs.takeIf { it > 0 } ?: (pcm.size * 1000L / SAMPLE_RATE),
+                    durationMs = current.durationMs.takeIf { it > 0 } ?: (heard.samples * 1000L / SAMPLE_RATE),
                 ),
             )
         }
-        return t to pcm.size
+        // The transcript is safe in the database before the ML Kit native code runs (docs/ENGINE-FAILURES.md T5).
+        guard.around(note.id, CrashPhase.TRANSLATE) { enrich(t, chat, heard.samples) }
+        // The original text: the model is multilingual (docs/CLASSIFY-FAILURES.md K28). Only this first pass can alert (K34).
+        val matches = categorizer.classifyNote(note.id, t.text)
+        notifier.transcribed(note.id, matches.map { it.tag })
     }
 
     private suspend fun needsModel(note: VoiceNote, chat: Chat?, language: String, installed: Set<String>) {
