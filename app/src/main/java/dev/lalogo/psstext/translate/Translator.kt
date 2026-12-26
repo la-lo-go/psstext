@@ -29,7 +29,8 @@ class Translator {
 
     suspend fun isReady(from: String, to: String): Boolean = runCatching {
         listOf(from, to).filter { it != TranslateLanguage.ENGLISH }.all { lang ->
-            models.isModelDownloaded(TranslateRemoteModel.Builder(TranslateLanguage.fromLanguageTag(lang) ?: return false).build()).await()
+            val model = TranslateRemoteModel.Builder(TranslateLanguage.fromLanguageTag(lang) ?: return false).build()
+            withTimeoutOrNull(LOAD_TIMEOUT_MS) { models.isModelDownloaded(model).await() } == true
         }
     }.getOrDefault(false)
 

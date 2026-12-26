@@ -57,6 +57,7 @@ All transcription requests go into one unique WorkManager chain, `transcribe-que
 | Q14 | Progress after process death. | Done count: a small saved counter. Total: done count plus the unfinished requests of the chain. The last job of the chain sets the counter to 0. A counter that a dead process left is set to 0 at the end of the next batch. |
 | Q15 | Old per-note unique jobs (`transcribe-<id>`) of an older version are still queued after an update. | They run as automatic requests (Q13). The mutex keeps them from running at the same time as the chain. |
 | Q16 | A new note comes while the app is closed. A request with a battery constraint is not expedited, so the system defers it until the user opens the app. | WorkManager refuses a battery constraint on expedited work. At enqueue time, read the battery rule: `NOW` always, `NOT_LOW` when `EXTRA_BATTERY_LOW` is false, `CHARGING` when the phone charges. If the rule is true, the request is expedited with no constraint. Else it keeps the constraint and waits (Q3). Known limit: the battery can go low after the request is queued; the request still runs. |
+| Q20 | An ML Kit call gives no answer after the transcript is saved (summary, language models check, Gemini Nano). The note is `DONE`, but its job does not end, so the queue does not move. | Each ML Kit call in a job has a time limit (T6, U5, U6). |
 
 ## Translation
 
@@ -67,7 +68,7 @@ All transcription requests go into one unique WorkManager chain, `transcribe-que
 | T3 | Detected language not supported by ML Kit. | Do not translate. |
 | T4 | Unknown source language. | Do not translate. |
 | T5 | The ML Kit native code stops the process (seen on the API 31 emulator: an ARM translation check fails). The job starts again at the next app start, so the crash repeats in a loop. | Save the transcript and set `DONE` before translation. A crash marker covers the translation phase. At the next start, a marker of this phase turns translation off on this device. The note keeps its transcript. |
-| T6 | ML Kit waits for the network with no end when the device is offline. | Time limit of 20 s to load the models and 30 s to translate. Then save no translation. |
+| T6 | ML Kit waits for the network with no end when the device is offline. | Time limit of 20 s to load the models and 30 s to translate. Then save no translation. The check of the language models has the 20 s limit too. |
 
 ## Summary
 
@@ -77,3 +78,5 @@ All transcription requests go into one unique WorkManager chain, `transcribe-que
 | U2 | Feature downloadable but not downloaded. | Do not download in a job. Save no summary. |
 | U3 | Note shorter than 60 s. | No summary. |
 | U4 | The note comes while the app is closed. ML Kit GenAI runs only when the app is the top foreground app (`BACKGROUND_USE_BLOCKED`), so the job saves no summary. | When the app comes to the front, the foreground step summarizes up to 10 long notes of the last 7 days that have no summary. It stops when the app leaves the front. |
+| U5 | AICore gives no answer. | Time limit of 10 s for the status and 60 s for the summary. Then save no summary. A download that the user starts has no limit. |
+| U6 | Gemini Nano gives no answer for the group summary. | The same limits as U5. Then the notification shows the note lines. |
