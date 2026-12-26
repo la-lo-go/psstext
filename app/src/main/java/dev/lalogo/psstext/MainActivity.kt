@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -67,6 +69,8 @@ class MainActivity : ComponentActivity() {
     private var openNote by mutableStateOf<AppDestination.Chat?>(null)
     private var unlocked by mutableStateOf(false)
     private var lockOn = false
+    /** Goes up each time the app locks: the lock screen asks again on every return, also when the user dismissed the last prompt. */
+    private var locks by mutableIntStateOf(0)
     private var noScreenLock by mutableStateOf(false)
 
     private var ready = false
@@ -143,7 +147,10 @@ class MainActivity : ComponentActivity() {
     // The lock comes back each time the app leaves the screen.
     override fun onStop() {
         super.onStop()
-        if (lockOn) unlocked = false
+        if (lockOn) {
+            unlocked = false
+            locks++
+        }
     }
 
     private fun handle(intent: Intent?) {
@@ -188,7 +195,8 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun LockScreen() {
-        LaunchedEffect(Unit) { authenticate() }
+        // The system rejects a prompt from an app that is not resumed.
+        LaunchedEffect(locks) { lifecycle.withResumed { authenticate() } }
         Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(painterResource(R.drawable.ic_lock), null)
