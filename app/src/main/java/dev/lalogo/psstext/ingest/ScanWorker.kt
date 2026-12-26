@@ -17,6 +17,7 @@ import dev.lalogo.psstext.data.db.NoteStatus
 import dev.lalogo.psstext.data.db.NotificationHint
 import dev.lalogo.psstext.data.db.VoiceNote
 import dev.lalogo.psstext.work.TranscribeScheduler
+import kotlinx.coroutines.delay
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.io.File
@@ -26,14 +27,27 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     private val db: AppDatabase by inject()
     private val settings: SettingsRepository by inject()
 
+    private class Look(val youngFiles: Boolean, val retryAt: Long?)
+
+    /** A notification can arrive before its file: look again while a new hint has no file (docs/INGEST-FAILURES.md I20). */
     override suspend fun doWork(): Result {
+        var last = look()
+        var looks = 1
+        while (looks++ < MAX_LOOKS && db.hints().unusedSince(System.currentTimeMillis() - FILE_WAIT_MS) > 0) {
+            delay(LOOK_MS)
+            last = look()
+        }
+        val now = System.currentTimeMillis()
+        db.hints().deleteUnusedBefore(now - HINT_TTL_MS)
+        followUp(now, last.youngFiles, last.retryAt)
+        return Result.success()
+    }
+
+    private suspend fun look(): Look {
         val now = System.currentTimeMillis()
         val scan = FolderScanner(applicationContext, settings).scan(now)
         val listenerOn = NotificationManagerCompat.getEnabledListenerPackages(applicationContext).contains(applicationContext.packageName)
-        val retryAt = newFiles(scan.files).mapNotNull { ingest(it, listenerOn, now) }.minOrNull()
-        db.hints().deleteUnusedBefore(now - HINT_TTL_MS)
-        followUp(now, scan.youngFiles, retryAt)
-        return Result.success()
+        return Look(scan.youngFiles, newFiles(scan.files).mapNotNull { ingest(it, listenerOn, now) }.minOrNull())
     }
 
     /** A file already imported by share (same name and size) is not new: its note takes the folder document (I13). */
@@ -48,7 +62,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     private suspend fun known(documentIds: List<String>): Set<String> =
         documentIds.chunked(SQL_CHUNK).flatMap { db.notes().knownDocuments(it) }.toSet()
 
-    /** Returns the time to retry when the file must wait for a late notification (I21), else null. */
+    /** Returns the time to retry when the file must wait for a late notification (I21, I59), else null. */
     private suspend fun ingest(file: FoundFile, listenerOn: Boolean, now: Long): Long? {
         if (file.source.isCalls) return ingestCall(file)
         val t = file.lastModified
@@ -57,6 +71,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val result = attribute(t, duration, candidates)
         val hint = result.hint
         if (hint == null && listenerOn && now - t < ATTRIBUTION_WINDOW_MS) return t + ATTRIBUTION_WINDOW_MS
+        if (hint != null && (hint.durationMs == null || duration == null) && now - t < TIME_ONLY_SETTLE_MS) return t + TIME_ONLY_SETTLE_MS
         val chat = hint?.let { chatFor(it) }
         val (status, detail) = statusFor(hint, chat, listenerOn)
         val note = VoiceNote(
@@ -151,6 +166,12 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         /** A call has two people: its chat starts with two (docs/DIARIZATION.md S25). */
         const val CALL_SPEAKERS = 2
         const val HINT_TTL_MS = 24 * 60 * 60_000L
+        const val LOOK_MS = 500L
+        const val FILE_WAIT_MS = 15_000L
+
+        /** A limit of its own: with a clock that moved back, a hint stays new for a long time (I52). */
+        const val MAX_LOOKS = 30
+        const val TIME_ONLY_SETTLE_MS = 5_000L
         const val YOUNG_FILE_RESCAN_MS = 5_000L
         const val YOUNG_HINT_RESCAN_MS = 30_000L
         const val RETRY_SLACK_MS = 1_000L

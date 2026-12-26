@@ -49,7 +49,7 @@ class WaNotificationListener : NotificationListenerService(), KoinComponent {
     private suspend fun store(sbn: StatusBarNotification, source: Source, messages: List<ParsedVoiceMessage>) {
         val avatar = saveAvatar(sbn, source, messages.first().chatKey)
         val inserted = messages.count { db.hints().insert(it.toHint(sbn.postTime, avatar)) != -1L }
-        if (inserted > 0) ScanScheduler.enqueue(this, delayMs = SCAN_DELAY_MS)
+        if (inserted > 0) ScanScheduler.enqueue(this)
     }
 
     /**
@@ -87,7 +87,6 @@ class WaNotificationListener : NotificationListenerService(), KoinComponent {
 
     private companion object {
         const val TAG = "WaNotificationListener"
-        const val SCAN_DELAY_MS = 5_000L
         const val HASH_SIZE = 32
         const val HASH_CHARS = 12
     }
