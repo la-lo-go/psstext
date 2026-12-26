@@ -83,14 +83,19 @@ Each type needs a description and a video link ([source](https://support.google.
 | Type | Use in Psstext | Use case in the form |
 |---|---|---|
 | `dataSync` | Download of a speech model that the user selects. | Network transfer: download. |
-| `dataSync` (Android 14 and earlier), `mediaProcessing` (Android 15 and later) | Transcription. | See the risk below. |
+| `dataSync` (Android 14 and earlier), `mediaProcessing` (Android 15 and later) | Transcription. | Media transcoding, or local processing. See the risk below. |
 
-**Risk.** Google accepts `mediaProcessing` for the conversion of media files to other formats, and local `dataSync` only for tasks that the user starts. Psstext also starts this service for automatic transcriptions, with no user action. The review can refuse this. Proposed change before the first review: use `dataSync` for all transcriptions, start the service only for user requests, and remove `FOREGROUND_SERVICE_MEDIA_PROCESSING`. Automatic jobs already run without the service when Android refuses it (docs/ENGINE-FAILURES.md Q9), but then they show no progress notification and the system can stop a long job.
+**Known risk, accepted by the owner (2026-12-26).** Google lists `mediaProcessing` for the conversion of media files to other formats, and local `dataSync` only for tasks that the user starts. Psstext also starts this service for automatic transcriptions. The owner keeps it: the progress notification and long jobs are too useful. Do not hide the automatic use in the form. Use this explanation:
+
+> Psstext converts voice notes to text on the device. The user turns this on: the user gives notification access and selects the voice notes folder. The user can also start a transcription by hand, with "Transcribe again" or by sharing an audio file. The service runs only while a transcription is in progress and shows a notification with the progress. If the system interrupts it, the user waits longer for the text or a long voice note does not finish.
+
+In the video, show a transcription that the user starts (share-in), its notification, and the end of the service.
+
+If Google refuses it: use `dataSync` for all transcriptions, start the service only for user requests, and remove `FOREGROUND_SERVICE_MEDIA_PROCESSING`. Automatic jobs already run without the service when Android refuses it (docs/ENGINE-FAILURES.md Q9), but with no progress notification, and the system can stop a long job.
 
 ## 6. Checks before the first upload
 
 - [ ] The repository or the policy page is public. Open the link in a private window.
-- [ ] Decision on the foreground service risk.
 - [ ] Update from an older version with data, and restore of an old backup, on an emulator or a phone. The tests of the preset removal did not run on a device.
 - [ ] App lock, rotation and landscape on a physical phone. Tested on an emulator only.
 - [ ] Release build on a physical phone: automatic note, share-in, model download, translation.
