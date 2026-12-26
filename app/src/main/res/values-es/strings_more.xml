@@ -3,7 +3,7 @@
     <string name="onboarding_title">Psstext</string>
     <string name="onboarding_body">Tus notas de voz de WhatsApp, en texto, automáticamente. Todo ocurre en este teléfono. Ningún audio sale del dispositivo.</string>
     <string name="onboarding_listener">Detectar notas de voz nuevas</string>
-    <string name="onboarding_listener_hint">Acceso a notificaciones. Solo chat, remitente, hora y duración de las notas de voz.</string>
+    <string name="onboarding_listener_hint">Psstext lee las notificaciones de WhatsApp, también con la app cerrada, para saber cuándo llega una nota de voz. Guarda el chat, el remitente, la hora, la duración y la foto del chat. No guarda el texto de otros mensajes. Nada sale de este móvil.</string>
     <string name="onboarding_folder">Carpeta de notas de voz de WhatsApp</string>
     <string name="onboarding_folder_business">Carpeta de notas de voz de WhatsApp Business</string>
     <string name="onboarding_folder_hint">Toca “Usar esta carpeta” en el selector. Psstext no copia los archivos.</string>
@@ -102,6 +102,7 @@
     <string name="settings_restore_confirm_title">¿Sustituir todos los datos?</string>
     <string name="settings_restore_confirm_body">Restaurar borra todos los chats, notas y etiquetas de este teléfono. Después añade los datos de la copia. No se puede deshacer.</string>
     <string name="settings_restore_confirm">Elegir copia de seguridad</string>
+    <string name="settings_privacy">Política de privacidad</string>
     <string name="settings_licenses">Licencias</string>
 
     <!-- Backup -->

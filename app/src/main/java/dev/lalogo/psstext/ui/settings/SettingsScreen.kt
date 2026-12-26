@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -60,6 +61,9 @@ import dev.lalogo.psstext.ui.onboarding.Access
 import org.koin.compose.viewmodel.koinViewModel
 import java.time.LocalDate
 
+/** Google Play requires this link in the app and in Play Console. Both must open the same public page (docs/RELEASE.md). */
+private const val PRIVACY_POLICY_URL = "https://github.com/la-lo-go/psstext/blob/main/docs/PRIVACY.md"
+
 private enum class SettingsDialog { LANGUAGE, TARGET, BATTERY, AUTO_DELETE, RESTORE, DELETE_ALL }
 
 @Composable
@@ -67,6 +71,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
     val vm: SettingsViewModel = koinViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val onAction = vm::onAction
+    val uriHandler = LocalUriHandler.current
     val snackbar = remember { SnackbarHostState() }
     var dialog by rememberSaveable { mutableStateOf<SettingsDialog?>(null) }
     LifecycleResumeEffect(Unit) {
@@ -94,7 +99,10 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
             DataSection(state, onAction) { dialog = it }
             SegmentedGroup(
                 stringResource(R.string.settings_section_about),
-                listOf { SegmentedRow(it, stringResource(R.string.settings_licenses), null, "settings_licenses", R.drawable.ic_help) { onNavigate(AppDestination.Licenses) } },
+                listOf(
+                    { SegmentedRow(it, stringResource(R.string.settings_privacy), null, "settings_privacy", R.drawable.ic_lock) { uriHandler.openUri(PRIVACY_POLICY_URL) } },
+                    { SegmentedRow(it, stringResource(R.string.settings_licenses), null, "settings_licenses", R.drawable.ic_help) { onNavigate(AppDestination.Licenses) } },
+                ),
             )
         }
     }

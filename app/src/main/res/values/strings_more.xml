@@ -3,7 +3,7 @@
     <string name="onboarding_title">Psstext</string>
     <string name="onboarding_body">Your WhatsApp voice notes, as text, automatically. Everything runs on this phone. No audio leaves the device.</string>
     <string name="onboarding_listener">Detect new voice notes</string>
-    <string name="onboarding_listener_hint">Notification access. Only chat, sender, time and duration of voice notes.</string>
+    <string name="onboarding_listener_hint">Psstext reads WhatsApp notifications, also when the app is closed, to know when a voice note arrives. It keeps the chat, sender, time, duration and chat picture. It keeps no text of other messages. Nothing leaves this phone.</string>
     <string name="onboarding_folder">WhatsApp voice notes folder</string>
     <string name="onboarding_folder_business">WhatsApp Business voice notes folder</string>
     <string name="onboarding_folder_hint">Tap “Use this folder” in the picker. Psstext does not copy the files.</string>
@@ -101,6 +101,7 @@
     <string name="settings_restore_confirm_title">Replace all data?</string>
     <string name="settings_restore_confirm_body">Restore deletes all chats, notes, and tags on this phone. Then it adds the data of the backup file. You cannot undo this.</string>
     <string name="settings_restore_confirm">Select backup file</string>
+    <string name="settings_privacy">Privacy policy</string>
     <string name="settings_licenses">Licenses</string>
 
     <!-- Backup -->
