@@ -5,12 +5,14 @@ import android.content.Intent
 import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.provider.Settings
 import android.widget.Toast
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -100,6 +102,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(s.appLock) {
             if (!s.appLock) unlocked = true
             lockOn = s.appLock
+            hideInRecents(s.appLock)
         }
         LaunchedEffect(s.appearance.mode) { applyNightMode(this@MainActivity, s.appearance.mode) }
         PsstextTheme(s.appearance) {
@@ -114,6 +117,15 @@ class MainActivity : ComponentActivity() {
             if (sharedUris.isNotEmpty()) {
                 SharePickChatSheet(uris = sharedUris, onDone = { chatId -> sharedUris = emptyList(); open(backStack, AppDestination.Chat(chatId)) }, onDismiss = { sharedUris = emptyList() })
             }
+        }
+    }
+
+    /** Android 12 has no API for Recents only: the secure flag also blocks screenshots there. */
+    private fun hideInRecents(hide: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!hide)
+        } else {
+            window.setFlags(if (hide) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
 
