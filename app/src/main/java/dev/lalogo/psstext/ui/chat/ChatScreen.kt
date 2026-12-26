@@ -683,19 +683,16 @@ private fun NoteCorner(item: NoteItem, host: NoteHost, canSummarize: Boolean) {
     }
 }
 
-/** Sender, status and favorite. It draws nothing for a done note of a private chat: no empty row. */
+/** Sender and status. It draws nothing for a done note of a private chat: no empty row. */
 @Composable
 private fun NoteHeader(item: NoteItem, showSender: Boolean) {
     val note = item.note
     val sender = note.sender?.takeIf { showSender }
-    if (sender == null && note.status == NoteStatus.DONE && !note.favorite) return
+    if (sender == null && note.status == NoteStatus.DONE) return
     Column {
         sender?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // The text shows that a note is done, so only the other states need a chip.
-            if (note.status != NoteStatus.DONE) NoteStatusChip(note.status, Modifier.testTag("note_status_${note.id}"))
-            if (note.favorite) Icon(painterResource(R.drawable.ic_star_filled), stringResource(R.string.chat_favorite), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
-        }
+        // The text shows that a note is done, so only the other states need a chip.
+        if (note.status != NoteStatus.DONE) NoteStatusChip(note.status, Modifier.testTag("note_status_${note.id}"))
     }
 }
 
@@ -753,12 +750,15 @@ private fun noteActions(context: Context, item: NoteItem, host: NoteHost, canSum
     )
 }
 
-/** Time of the note at the bottom end of the bubble, like the time of a chat message. */
+/** Favorite star and time of the note at the bottom end of the bubble, like a chat message. The star here adds no row to the bubble. */
 @Composable
 private fun TimeChip(note: VoiceNote) {
     val time = DateUtils.formatDateTime(LocalContext.current, note.receivedAt, DateUtils.FORMAT_SHOW_TIME)
     Surface(Modifier.testTag("note_time_${note.id}"), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Text(time, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (note.favorite) Icon(painterResource(R.drawable.ic_star_filled), stringResource(R.string.chat_favorite), Modifier.size(12.dp), tint = MaterialTheme.colorScheme.tertiary)
+            Text(time, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
