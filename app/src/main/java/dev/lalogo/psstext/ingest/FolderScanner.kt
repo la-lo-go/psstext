@@ -55,15 +55,17 @@ class FolderScanner(private val context: Context, private val settings: Settings
 
     /** True when the end of a young voice note shows that WhatsApp finished it (docs/INGEST-FAILURES.md I7). */
     private fun isWritten(tree: Uri, doc: Doc, now: Long): Boolean = runCatching {
-        when (oggEnd(readTail(DocumentsContract.buildDocumentUriUsingTree(tree, doc.id)))) {
+        when (oggEnd(readTail(DocumentsContract.buildDocumentUriUsingTree(tree, doc.id), doc.size))) {
             OggEnd.STREAM -> true
             OggEnd.PAGE -> now - doc.lastModified >= PAGE_SETTLE_MS
             OggEnd.CUT -> false
         }
     }.getOrDefault(false)
 
-    private fun readTail(uri: Uri): ByteArray = context.contentResolver.openFileDescriptor(uri, "r")!!.use { pfd ->
+    /** Fails when the file changed after the folder list: the listed time and size are then too old. */
+    private fun readTail(uri: Uri, listedSize: Long): ByteArray = context.contentResolver.openFileDescriptor(uri, "r")!!.use { pfd ->
         FileInputStream(pfd.fileDescriptor).use { input ->
+            check(input.channel.size() == listedSize)
             input.channel.position((input.channel.size() - OGG_PAGE_MAX).coerceAtLeast(0))
             input.readBytes()
         }
