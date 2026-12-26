@@ -1,0 +1,17 @@
+¿No puedes escuchar una nota de voz ahora? Psstext la escribe por ti, automáticamente.
+
+- Automático: cada nota de voz nueva de WhatsApp se convierte en texto sin que hagas nada.
+- Privado: el reconocimiento de voz funciona en tu móvil. Ni el audio ni el texto salen del dispositivo. Sin cuenta ni anuncios.
+- Modelos rápidos y precisos: Whistle funciona desde el primer momento. Descarga Canary, Parakeet o Whisper para más precisión y más idiomas.
+- Ordenado por chat, como WhatsApp. En los grupos, cada nota muestra quién la envió.
+- Búsqueda potente: palabras, frases exactas, remitente, chat, fechas, duración, idioma, etiquetas. También encuentra palabras parecidas si te equivocas al escribir.
+- Traducción por chat, en el dispositivo.
+- Reproductor que resalta la palabra actual. Toca una palabra para ir a ella.
+- Copia y comparte desde la notificación.
+- Fijar, favoritos, etiquetas, archivo, papelera con deshacer, editar, volver a transcribir.
+- Exportar, copia de seguridad y restaurar. Bloqueo de la app.
+- Sin límite de minutos.
+
+Psstext necesita acceso a las notificaciones para saber cuándo llega una nota de voz. Solo guarda el nombre del chat, el remitente, la hora y la duración de las notas de voz. Nunca guarda el texto de otros mensajes.
+
+Psstext no está afiliada a WhatsApp ni a Meta.

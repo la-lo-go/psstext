@@ -1,0 +1,1 @@
+First version. Psstext transcribes your WhatsApp voice notes on your phone, automatically.
