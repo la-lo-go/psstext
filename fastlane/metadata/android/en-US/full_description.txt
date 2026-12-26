@@ -3,7 +3,7 @@ Cannot listen to a voice note now? Psstext writes it as text for you, automatica
 LOCAL MODELS, NO CLOUD
 - The speech models run on your phone. No audio and no text leave the device.
 - Whistle is included and works at once, also with no connection.
-- Choose your model: download Canary, Parakeet or Whisper for more accuracy or more languages, up to 100. After the download, they work offline.
+- Six models to choose from: download Canary, Parakeet or Whisper for more accuracy or more languages, up to 100. After the download, they work offline.
 
 NO SUBSCRIPTION, NO LIMITS
 - No subscription, no in-app purchases, no ads and no account.
