@@ -30,7 +30,7 @@ BUNDLE = ROOT / "app" / "build" / "outputs" / "bundle" / "release" / "app-releas
 GRADLE_BUILD = ROOT / "app" / "build.gradle.kts"
 PACKAGE = "dev.lalogo.psstext"
 SCOPE = "https://www.googleapis.com/auth/androidpublisher"
-# The graphics of the default language serve every language that has none.
+# Google Play shows the icon of the default language in every language.
 DEFAULT_LANGUAGE = "en-US"
 LANGUAGES = (DEFAULT_LANGUAGE, "es-ES")
 
@@ -67,12 +67,14 @@ def release_notes(code: int) -> list[dict[str, str]]:
     ]
 
 
-def listing_images() -> dict[str, list[Path]]:
-    images = METADATA / DEFAULT_LANGUAGE / "images"
+def listing_images(language: str) -> dict[str, list[Path]]:
+    images = METADATA / language / "images"
     screenshots = sorted((images / "phoneScreenshots").glob("*.png"), key=lambda p: int(p.stem))
     if len(screenshots) not in SCREENSHOT_COUNT:
-        raise SystemExit(f"Found {len(screenshots)} phone screenshots. Google Play needs 2 to 8.")
-    singles = {"icon": [images / "icon.png"], "featureGraphic": [images / "featureGraphic.png"]}
+        raise SystemExit(f"Found {len(screenshots)} phone screenshots for {language}. Google Play needs 2 to 8.")
+    singles = {"featureGraphic": [images / "featureGraphic.png"]}
+    if language == DEFAULT_LANGUAGE:
+        singles["icon"] = [images / "icon.png"]
     for (file,) in singles.values():
         if not file.is_file():
             raise SystemExit(f"Missing {file.relative_to(ROOT)}.")
@@ -83,7 +85,7 @@ def check_local(skip_listing: bool, skip_bundle: bool) -> None:
     if not skip_listing:
         for language in LANGUAGES:
             listing_texts(language)
-        listing_images()
+            listing_images(language)
     if not skip_bundle:
         release_notes(version_code())
         if not BUNDLE.is_file():
@@ -96,12 +98,12 @@ def sync_listing(edits, edit_id: str) -> None:
         body = {"title": texts["title"], "shortDescription": texts["short_description"], "fullDescription": texts["full_description"]}
         edits.listings().update(packageName=PACKAGE, editId=edit_id, language=language, body=body).execute()
         print(f"  listing texts {language}")
-    for image_type, files in listing_images().items():
-        target = {"packageName": PACKAGE, "editId": edit_id, "language": DEFAULT_LANGUAGE, "imageType": image_type}
-        edits.images().deleteall(**target).execute()
-        for file in files:
-            edits.images().upload(**target, media_body=MediaFileUpload(str(file), mimetype="image/png")).execute()
-            print(f"  {image_type}: {file.name}")
+        for image_type, files in listing_images(language).items():
+            target = {"packageName": PACKAGE, "editId": edit_id, "language": language, "imageType": image_type}
+            edits.images().deleteall(**target).execute()
+            for file in files:
+                edits.images().upload(**target, media_body=MediaFileUpload(str(file), mimetype="image/png")).execute()
+                print(f"  {language} {image_type}: {file.name}")
 
 
 def sync_bundle(edits, edit_id: str, track: str) -> None:
