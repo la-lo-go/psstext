@@ -231,7 +231,8 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + FAB_SPACE),
         ) {
-            if (state.running + state.queued > 0) item(key = "queue") { QueueRow(state.running, state.queued) }
+            // The item is always there. The list keeps its first visible item in place, so a row that comes later would sit behind the filters.
+            item(key = "queue") { if (state.running + state.queued > 0) QueueRow(state.running, state.queued) }
             if (state.needsGrant) item(key = "grant") { GrantBanner { folderPicker.launch(Sources.WHATSAPP.initialUri) } }
             if (query.isBlank()) chatItems(state, selected, hasSelection, actions) else searchItems(state) { onNavigate(AppDestination.Chat(it.note.chatId, it.note.id)) }
         }
