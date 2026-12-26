@@ -156,7 +156,7 @@ For each note, in this order:
 - "Automatic" with a model that needs the language (Canary): use the phone language.
 
 ### 6.6 Transcription job
-1. Apply the battery setting as WorkManager constraints (`setRequiresBatteryNotLow`, `setRequiresCharging`). Share-in jobs use expedited work with no constraints.
+1. Apply the battery setting as WorkManager constraints (`setRequiresBatteryNotLow`, `setRequiresCharging`). A job that waits for the battery stays in its own chain and does not hold the others (`docs/ENGINE-FAILURES.md` Q3). Share-in jobs use expedited work with no constraints.
 2. Decode the file to PCM 16 kHz mono.
 3. If the audio is longer than the model limit (`maxChunkSec` in the catalog), cut it with Silero VAD at pauses.
 4. Run the engine. Join the chunks. Keep word timestamps when the model gives them.

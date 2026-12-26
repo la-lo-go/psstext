@@ -88,16 +88,15 @@ class Transcriber(
 
     suspend fun recover() = serial.withLock { recoverOnce() }
 
-    /** Q5, Q7, Q10. One time in each process: in a live process no note stays RUNNING, because a stopped job resets it (Q6). */
+    /** Q5, Q7, Q10, Q19. One time in each process: in a live process no note stays RUNNING, because a stopped job resets it (Q6). */
     private suspend fun recoverOnce() {
         if (recovered) return
-        recovered = true
         consumeCrash()
-        val queued = TranscribeScheduler.queuedNotes(context)
-        db.notes().pendingIds().forEach { id ->
-            if (db.notes().get(id)?.status == NoteStatus.RUNNING) db.notes().setStatus(id, NoteStatus.QUEUED)
-            if (id !in queued) TranscribeScheduler.enqueue(context, id, expedited = false)
-        }
+        val pending = db.notes().pendingIds()
+        pending.forEach { if (db.notes().get(it)?.status == NoteStatus.RUNNING) db.notes().setStatus(it, NoteStatus.QUEUED) }
+        TranscribeScheduler.batteryMode = settings.current().batteryMode
+        TranscribeScheduler.enqueueMissing(context, pending)
+        recovered = true
     }
 
     /** E2, T5: the crash marker must be read before the RUNNING notes go back to QUEUED. */
