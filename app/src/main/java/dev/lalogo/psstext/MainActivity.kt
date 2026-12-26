@@ -33,6 +33,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,18 +110,21 @@ class MainActivity : ComponentActivity() {
             hideInRecents(s.appLock)
         }
         LaunchedEffect(s.appearance.mode) { applyNightMode(this@MainActivity, s.appearance.mode) }
+        // The lock screen replaces the app, so no text stays behind it. The holder keeps the open screens and the text being edited.
+        val screens = rememberSaveableStateHolder()
         PsstextTheme(s.appearance) {
-            if (s.appLock && !unlocked) {
-                LockScreen()
-                return@PsstextTheme
-            }
-            val backStack = rememberNavBackStack(if (s.onboardingDone) AppDestination.Home() else AppDestination.Onboarding)
-            LaunchedEffect(openNote) { openNote?.let { open(backStack, it); openNote = null } }
-            // UI Automator finds Compose test tags as resource IDs.
-            Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) { AppNav(backStack) }
-            if (sharedUris.isNotEmpty()) {
-                SharePickChatSheet(uris = sharedUris, onDone = { chatId -> sharedUris = emptyList(); open(backStack, AppDestination.Chat(chatId)) }, onDismiss = { sharedUris = emptyList() })
-            }
+            if (s.appLock && !unlocked) LockScreen() else screens.SaveableStateProvider("app") { App(s.onboardingDone) }
+        }
+    }
+
+    @Composable
+    private fun App(onboardingDone: Boolean) {
+        val backStack = rememberNavBackStack(if (onboardingDone) AppDestination.Home() else AppDestination.Onboarding)
+        LaunchedEffect(openNote) { openNote?.let { open(backStack, it); openNote = null } }
+        // UI Automator finds Compose test tags as resource IDs.
+        Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) { AppNav(backStack) }
+        if (sharedUris.isNotEmpty()) {
+            SharePickChatSheet(uris = sharedUris, onDone = { chatId -> sharedUris = emptyList(); open(backStack, AppDestination.Chat(chatId)) }, onDismiss = { sharedUris = emptyList() })
         }
     }
 
