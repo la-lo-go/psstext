@@ -1,5 +1,6 @@
 import java.net.URI
 import java.security.MessageDigest
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -7,6 +8,18 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
+
+// The upload key values come from the git-ignored root keystore.properties file, else from the PSSTEXT_* environment variables.
+// The release build stays unsigned unless all four values exist (docs/RELEASE.md).
+val keystoreProperties = Properties().apply { rootProject.file("keystore.properties").takeIf { it.isFile }?.inputStream()?.use(::load) }
+val releaseSigning = listOf(
+    "storeFile" to "PSSTEXT_KEYSTORE_FILE",
+    "storePassword" to "PSSTEXT_KEYSTORE_PASSWORD",
+    "keyAlias" to "PSSTEXT_KEY_ALIAS",
+    "keyPassword" to "PSSTEXT_KEY_PASSWORD",
+).mapNotNull { (property, variable) ->
+    (keystoreProperties.getProperty(property) ?: providers.environmentVariable(variable).orNull)?.takeIf(String::isNotBlank)
+}.takeIf { it.size == 4 }
 
 // Pinned binary inputs. Gradle downloads each file once into .deps/ and stops the build on a SHA-256 mismatch. No remote build script runs.
 val deps = rootProject.file(".deps")
@@ -70,13 +83,22 @@ android {
         }
     }
 
+    releaseSigning?.let { (file, storePass, alias, keyPass) ->
+        signingConfigs.create("release") {
+            storeFile = rootProject.file(file)
+            storePassword = storePass
+            keyAlias = alias
+            keyPassword = keyPass
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Local check only: sign with the debug keystore when -PlocalReleaseSign=true. No real signing config exists.
-            if (providers.gradleProperty("localReleaseSign").orNull == "true") signingConfig = signingConfigs.getByName("debug")
+            // -PlocalReleaseSign=true signs with the debug keystore, for local checks only. Google Play refuses that key.
+            signingConfig = if (providers.gradleProperty("localReleaseSign").orNull == "true") signingConfigs.getByName("debug") else signingConfigs.findByName("release")
         }
     }
 
