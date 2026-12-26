@@ -2,7 +2,12 @@
 
 The texts, release notes and images are in `fastlane/metadata/android/` (`en-US`, `es-ES`). `tools/play/publish.py` sends them to Google Play. The publish steps and the answers for Play Console are in `docs/RELEASE.md`.
 
-Images: `node tools/store-assets/generate.cjs` makes the icon and the feature graphic from the launcher icon. The phone screenshots go to `en-US/images/phoneScreenshots/1.png` to `8.png`. Use the demo data (`scripts/seed-demo.py`), never real chats.
+Images: `node tools/store-assets/generate.cjs` makes all the images in both languages. It uses the launcher icon and the raw screenshots in `tools/store-assets/screens/`.
+
+- Google Play: the icon, the feature graphic and seven phone screenshots. They go to `<language>/images/`.
+- Social networks and web: three images for each language. They go to `tools/store-assets/social/`. They say "completely free", so do not send them to Google Play.
+
+To change a screenshot, use an emulator with demo data, the brand color (dynamic colors off) and the demo status bar at 12:00. The size is 1080x2400. Never use real chats.
 
 ## Price claims
 
