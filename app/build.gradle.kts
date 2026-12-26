@@ -181,6 +181,8 @@ dependencies {
     androidTestImplementation(libs.test.ext.junit)
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.uiautomator)
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
     detektCli(libs.detekt.cli)
 }
 
