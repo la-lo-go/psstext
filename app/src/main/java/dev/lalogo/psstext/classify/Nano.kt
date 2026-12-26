@@ -4,6 +4,9 @@ import android.util.Log
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Gemini Nano through the ML Kit Prompt API. It runs only while the app is the top foreground app
@@ -18,7 +21,7 @@ class Nano {
     suspend fun ready(): Boolean = status() == FeatureStatus.AVAILABLE
 
     private suspend fun status(): Int? = try {
-        model.checkStatus()
+        withTimeoutOrNull(STATUS_TIMEOUT_MS) { model.checkStatus() }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -28,7 +31,9 @@ class Nano {
 
     /** K42, K43: any error (background, quota) throws [Unavailable], so the caller stops its loop. */
     suspend fun ask(prompt: String): String = try {
-        model.generateContent(prompt).candidates.firstOrNull()?.text?.trim().orEmpty()
+        withTimeout(ASK_TIMEOUT_MS) { model.generateContent(prompt).candidates.firstOrNull()?.text?.trim().orEmpty() }
+    } catch (e: TimeoutCancellationException) {
+        throw Unavailable(e)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -69,5 +74,9 @@ class Nano {
         /** K45: the prompt limit is about 4000 tokens. */
         const val MAX_CHARS = 2000
         const val MAX_SUMMARY = 400
+
+        // docs/ENGINE-FAILURES.md U6: a job that waits for AICore holds the queue.
+        const val STATUS_TIMEOUT_MS = 10_000L
+        const val ASK_TIMEOUT_MS = 60_000L
     }
 }

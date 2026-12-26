@@ -8,6 +8,7 @@ import com.google.mlkit.genai.summarization.Summarization
 import com.google.mlkit.genai.summarization.SummarizationRequest
 import com.google.mlkit.genai.summarization.SummarizerOptions
 import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.withTimeoutOrNull
 import com.google.mlkit.genai.summarization.Summarizer as Client
 
 /**
@@ -29,12 +30,12 @@ class Summarizer(private val context: Context) {
 
     /** [download] true lets AICore download the feature first. Null when the device, the language or the model cannot summarize. */
     suspend fun summarize(text: String, language: String?, download: Boolean = false): String? = withClient(language) { client ->
-        when (client.checkFeatureStatus().await()) {
+        when (withTimeoutOrNull(STATUS_TIMEOUT_MS) { client.checkFeatureStatus().await() }) {
             FeatureStatus.AVAILABLE -> Unit
             FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING -> if (download) client.downloadFeature(NoProgress).await() else return@withClient null
             else -> return@withClient null
         }
-        client.runInference(SummarizationRequest.builder(text).build()).await().summary.trim().ifBlank { null }
+        withTimeoutOrNull(SUMMARY_TIMEOUT_MS) { client.runInference(SummarizationRequest.builder(text).build()).await().summary.trim().ifBlank { null } }
     }
 
     private suspend fun <T> withClient(language: String?, block: suspend (Client) -> T?): T? {
@@ -57,6 +58,10 @@ class Summarizer(private val context: Context) {
 
     companion object {
         const val MIN_MS = 60_000L
+
+        // docs/ENGINE-FAILURES.md U5: a job that waits for AICore holds the queue.
+        private const val STATUS_TIMEOUT_MS = 10_000L
+        private const val SUMMARY_TIMEOUT_MS = 60_000L
         private val USABLE = setOf(FeatureStatus.AVAILABLE, FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING)
         private val LANGUAGES = mapOf(
             "en" to SummarizerOptions.Language.ENGLISH,
