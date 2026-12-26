@@ -355,7 +355,7 @@ Each milestone ends with: its E2E scenarios pass, the complexity lint passes, ar
 - Whistle Android integration effort and real quality on voice notes. If it fails, bundle no model and require the Canary download in onboarding.
 - sherpa-onnx support for word timestamps for each model kind. Set `wordTimestamps` from real output.
 - ML Kit GenAI Summarization languages and devices. Hide the feature where it is not available.
-- Google Play review of notification listener use. Prepare a clear explanation and a demo video before the Play release.
+- Google Play release: the steps, the Play Console answers and the open checks are in `docs/RELEASE.md`. The demo video is not recorded.
 
 ## 14. Handoff
 1. Open a new chat with the working directory `C:\dev\psstext`.
