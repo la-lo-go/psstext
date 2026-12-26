@@ -300,7 +300,8 @@ private fun Trailing(card: ModelCard, onAction: (ModelsAction) -> Unit) {
     when {
         d is DownloadState.Running || d is DownloadState.Queued -> Unit
         // An old failed job can stay in WorkManager after a later success. The installed row wins.
-        card.installed -> Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.models_installed), Modifier.testTag("installed_$id"), tint = MaterialTheme.colorScheme.primary)
+        // The padding fills the 48 dp slot of the download button, so the check and the buttons share one center line.
+        card.installed -> Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.models_installed), Modifier.testTag("installed_$id").padding(12.dp), tint = MaterialTheme.colorScheme.primary)
         else -> FilledTonalIconButton(onClick = { onAction(ModelsAction.Download(id)) }, modifier = Modifier.testTag("download_$id")) {
             val retry = d is DownloadState.Failed
             Icon(painterResource(if (retry) R.drawable.ic_refresh else R.drawable.ic_download), stringResource(if (retry) R.string.models_retry else R.string.models_download))
