@@ -1,7 +1,6 @@
 package dev.lalogo.psstext.data
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.DocumentsContract
 import dev.lalogo.psstext.BuildConfig
@@ -13,7 +12,8 @@ data class Source(val id: String, val packageName: String, val folder: String) {
 
     val isCalls: Boolean get() = id == Sources.CALLS_ID
 
-    fun isInstalled(context: Context): Boolean = runCatching { context.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0)) }.isSuccess
+    /** Keep the Int flags: `PackageInfoFlags` needs API 33, and `runCatching` hides that failure as "not installed". */
+    fun isInstalled(context: Context): Boolean = runCatching { context.packageManager.getPackageInfo(packageName, 0) }.isSuccess
 }
 
 /** The root document of a granted tree: the file picker opens there, so each source starts in its own folder. */
