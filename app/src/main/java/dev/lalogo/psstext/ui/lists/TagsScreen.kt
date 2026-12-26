@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -37,17 +38,18 @@ import dev.lalogo.psstext.ui.components.SegmentedRow
 import dev.lalogo.psstext.ui.components.segmentedItems
 import dev.lalogo.psstext.ui.settings.SubScreen
 import org.koin.compose.viewmodel.koinViewModel
+import java.io.Serializable
 
 /** A null [id] creates a tag. */
-private data class TagEdit(val id: Long?, val name: String)
+private data class TagEdit(val id: Long?, val name: String) : Serializable
 
 @Composable
 fun TagsScreen(onBack: () -> Unit, onSearchTag: (String) -> Unit) {
     val vm: TagsViewModel = koinViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
-    var editing by remember { mutableStateOf<TagEdit?>(null) }
+    var editing by rememberSaveable { mutableStateOf<TagEdit?>(null) }
     var deleting by remember { mutableStateOf<TagCount?>(null) }
-    var configuring by remember { mutableStateOf<Long?>(null) }
+    var configuring by rememberSaveable { mutableStateOf<Long?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val takenText = stringResource(R.string.tags_name_taken)
     LaunchedEffect(state.nameTaken) {
@@ -135,7 +137,7 @@ private fun TagRow(segment: Segment, tag: TagCount, onOpen: () -> Unit, onRename
 
 @Composable
 private fun NameDialog(edit: TagEdit, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var name by remember { mutableStateOf(edit.name) }
+    var name by rememberSaveable { mutableStateOf(edit.name) }
     PsstextDialog(
         onDismiss = onDismiss,
         title = stringResource(if (edit.id == null) R.string.tags_create else R.string.tags_rename),

@@ -127,6 +127,7 @@ import dev.lalogo.psstext.ui.nav.AppDestination
 import dev.lalogo.psstext.ui.share.SharePickChatSheet
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
+import java.io.Serializable
 import org.koin.androidx.compose.koinViewModel
 
 private data class MenuEntry(val tag: String, @StringRes val label: Int, @DrawableRes val icon: Int, val destination: AppDestination)
@@ -140,12 +141,12 @@ private val menuEntries = listOf(
     MenuEntry("menu_settings", R.string.home_menu_settings, R.drawable.ic_settings, AppDestination.Settings),
 )
 
-/** A dialog of Home: the selection bar opens Rename and Merge, the menu of the notes without a chat opens MoveAll. */
-private sealed interface HomeDialog {
-    data class Rename(val chat: Chat) : HomeDialog
+/** A dialog of Home: the selection bar opens Rename and Merge, the menu of the notes without a chat opens MoveAll. It holds chat IDs, so that it survives a rotation. */
+private sealed interface HomeDialog : Serializable {
+    data class Rename(val chat: Long) : HomeDialog
     /** The user chooses which of the selected [chats] to keep. */
-    data class MergeKeep(val chats: List<Chat>) : HomeDialog
-    data class MergeConfirm(val sources: List<Chat>, val target: Chat) : HomeDialog
+    data class MergeKeep(val chats: List<Long>) : HomeDialog
+    data class MergeConfirm(val sources: List<Long>, val target: Long) : HomeDialog
     data object MoveAll : HomeDialog
 }
 
@@ -175,7 +176,7 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
     val archived = stringResource(R.string.home_archived)
     val undo = stringResource(R.string.home_undo)
     val resources = LocalResources.current
-    var dialog by remember { mutableStateOf<HomeDialog?>(null) }
+    var dialog by rememberSaveable { mutableStateOf<HomeDialog?>(null) }
     // The trash job runs in the ViewModel scope. Only the snackbar ends when Home leaves the screen.
     fun <T> undoable(job: Deferred<T>, message: (T) -> String, restore: (T) -> Unit) = scope.launch {
         val result = job.await()
@@ -197,7 +198,7 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
     val chosen = remember(state.pinned, state.others, state.selected) { (state.pinned + state.others).map(ChatSummary::chat).filter { it.id in state.selected } }
     val selection = SelectionActions(
         close = vm::clearSelection,
-        merge = { dialog = HomeDialog.MergeKeep(chosen) },
+        merge = { dialog = HomeDialog.MergeKeep(chosen.map(Chat::id)) },
         pin = vm::pinSelected,
         archive = {
             val chats = vm.archiveSelected()
@@ -208,7 +209,7 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
         },
         delete = { undoable(vm.deleteSelected(), { resources.getQuantityString(R.plurals.home_chats_deleted, it.size, it.size) }, vm::restoreChats) },
         mute = { chosen.singleOrNull()?.let { vm.setMuted(it, !it.muted) }; vm.clearSelection() },
-        rename = { chosen.singleOrNull()?.let { dialog = HomeDialog.Rename(it) } },
+        rename = { chosen.singleOrNull()?.let { dialog = HomeDialog.Rename(it.id) } },
     )
     BackHandler(enabled = chosen.isNotEmpty(), onBack = vm::clearSelection)
     val selected = selectedChatId.takeIf { hasSelection }
@@ -270,24 +271,27 @@ private fun SourceStartSheet(sources: List<Source>, grants: Map<String, SourceGr
 @Composable
 private fun HomeDialogs(dialog: HomeDialog, chats: List<Chat>, vm: HomeViewModel, onChange: (HomeDialog?) -> Unit) {
     val close = { onChange(null) }
+    fun chat(id: Long) = chats.firstOrNull { it.id == id }
     when (dialog) {
-        is HomeDialog.Rename -> RenameDialog(dialog.chat.title, { vm.rename(dialog.chat, it); vm.clearSelection(); close() }, close)
+        is HomeDialog.Rename -> chat(dialog.chat)?.let { chat -> RenameDialog(chat.title, { vm.rename(chat, it); vm.clearSelection(); close() }, close) }
         is HomeDialog.MergeKeep -> ChatPicker(
             stringResource(R.string.home_merge_keep_title),
-            dialog.chats,
+            dialog.chats.mapNotNull(::chat),
             "merge",
-            onPick = { onChange(HomeDialog.MergeConfirm(dialog.chats, it)) },
+            onPick = { onChange(HomeDialog.MergeConfirm(dialog.chats, it.id)) },
             onDismiss = close,
         )
-        is HomeDialog.MergeConfirm -> ConfirmDialog(
-            title = stringResource(R.string.home_merge_confirm_title, dialog.target.title),
-            text = pluralStringResource(R.plurals.home_merge_many_confirm_text, dialog.sources.size - 1, dialog.sources.size - 1, dialog.target.title),
-            confirmLabel = stringResource(R.string.home_merge),
-            confirmTag = "confirm_merge",
-            onConfirm = { vm.merge(dialog.sources, dialog.target); close() },
-            onDismiss = close,
-            icon = R.drawable.ic_drive_file_move,
-        )
+        is HomeDialog.MergeConfirm -> chat(dialog.target)?.let { target ->
+            ConfirmDialog(
+                title = stringResource(R.string.home_merge_confirm_title, target.title),
+                text = pluralStringResource(R.plurals.home_merge_many_confirm_text, dialog.sources.size - 1, dialog.sources.size - 1, target.title),
+                confirmLabel = stringResource(R.string.home_merge),
+                confirmTag = "confirm_merge",
+                onConfirm = { vm.merge(dialog.sources.mapNotNull(::chat), target); close() },
+                onDismiss = close,
+                icon = R.drawable.ic_drive_file_move,
+            )
+        }
         HomeDialog.MoveAll -> ChatPicker(
             stringResource(R.string.home_move_all_title),
             chats,
@@ -478,7 +482,7 @@ private fun ChatRow(s: ChatSummary, segment: Segment, open: Boolean, picked: Set
                     if (selecting) selected = checked
                     if (checked) stateDescription = selectedLabel
                     customActions = listOf(
-                        CustomAccessibilityAction(renameLabel) { actions.dialog(HomeDialog.Rename(chat)); true },
+                        CustomAccessibilityAction(renameLabel) { actions.dialog(HomeDialog.Rename(chat.id)); true },
                         CustomAccessibilityAction(pinLabel) { actions.pin(chat, !chat.pinned); true },
                         CustomAccessibilityAction(archiveLabel) { actions.archive(chat); true },
                     )

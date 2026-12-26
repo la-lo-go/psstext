@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,8 +51,8 @@ import dev.lalogo.psstext.ui.components.windowTestTags
 fun ChatSettingsSheet(chat: Chat, state: ChatUiState, vm: ChatViewModel, onMerged: () -> Unit, onDismiss: () -> Unit) {
     val auto = stringResource(R.string.chat_language_auto)
     val defaultModel = stringResource(R.string.chat_model_default)
-    var merging by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf(false) }
+    var merging by rememberSaveable { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
     var target by remember { mutableStateOf<Chat?>(null) }
     val others = state.chats.filter { it.id != chat.id }
     // Fully expanded: in a half sheet the last rows sit under the navigation bar on small screens.

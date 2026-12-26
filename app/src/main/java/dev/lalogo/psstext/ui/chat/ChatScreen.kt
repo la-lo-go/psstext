@@ -146,6 +146,7 @@ import dev.lalogo.psstext.ui.components.languageName
 import dev.lalogo.psstext.ui.components.statusColor
 import dev.lalogo.psstext.ui.components.windowTestTags
 import kotlinx.coroutines.launch
+import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -155,7 +156,7 @@ import org.koin.core.parameter.parametersOf
 
 private enum class DialogKind { TAGS, EDIT, RETRANSCRIBE, MOVE, EXPORT }
 
-private data class NoteDialog(val kind: DialogKind, val noteId: Long)
+private data class NoteDialog(val kind: DialogKind, val noteId: Long) : Serializable
 
 /** Failure and skip kinds of VoiceNote.detail (docs/ENGINE-FAILURES.md, docs/DECODE-FAILURES.md, ingest/ScanWorker.kt). */
 private val detailLabels = mapOf(
@@ -230,8 +231,9 @@ fun ChatScreen(chatId: Long?, focusNoteId: Long?, showBack: Boolean, onBack: () 
     val list = rememberLazyListState()
     val context = LocalContext.current
     val player = rememberChatPlayer(chatId) { vm.fileMissing(it) }
-    var dialog by remember { mutableStateOf<NoteDialog?>(null) }
-    var bulk by remember { mutableStateOf<BulkDialog?>(null) }
+    // Saved, because the dialogs hold typed text: a rotation must not close them.
+    var dialog by rememberSaveable { mutableStateOf<NoteDialog?>(null) }
+    var bulk by rememberSaveable { mutableStateOf<BulkDialog?>(null) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var exporting by rememberSaveable { mutableStateOf(false) }
