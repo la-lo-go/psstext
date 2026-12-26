@@ -45,7 +45,7 @@ data class Option<out T>(val tag: String, val label: String, val value: T?)
 fun <T> RadioList(options: List<Option<T>>, selected: T?, onSelect: (T?) -> Unit) {
     options.forEach { o ->
         Row(
-            Modifier.fillMaxWidth()
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .selectable(selected = o.value == selected, role = Role.RadioButton, onClick = { onSelect(o.value) })
                 .padding(vertical = 4.dp)
                 .testTag(o.tag),
@@ -106,7 +106,7 @@ fun TagsDialog(mine: Set<Long>, tags: List<Tag>, onAdd: (String) -> Unit, onRemo
                 tags.forEach { tag ->
                     val on = tag.id in mine
                     Row(
-                        Modifier.fillMaxWidth()
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .toggleable(on, role = Role.Checkbox) { if (it) onAdd(tag.name) else onRemove(tag.id) }
                             .testTag("tag_${tag.name}"),
                         verticalAlignment = Alignment.CenterVertically,

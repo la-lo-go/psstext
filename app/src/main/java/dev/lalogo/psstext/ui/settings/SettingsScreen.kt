@@ -345,7 +345,7 @@ private fun <T> ChoiceDialog(
             options.forEach { (value, label) ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .selectable(selected = value == selected, role = Role.RadioButton, onClick = { onSelect(value); onDismiss() })
                         .testTag(tagPrefix + (value?.toString() ?: "auto"))
                         .padding(vertical = 8.dp),
