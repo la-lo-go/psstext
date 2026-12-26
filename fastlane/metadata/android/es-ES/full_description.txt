@@ -3,7 +3,7 @@
 MODELOS LOCALES, SIN NUBE
 - Los modelos de voz funcionan en tu móvil. Ni el audio ni el texto salen del dispositivo.
 - Whistle viene incluido y funciona desde el primer momento, también sin conexión.
-- Elige tu modelo: descarga Canary, Parakeet o Whisper para más precisión o más idiomas, hasta 100. Después de la descarga funcionan sin conexión.
+- Seis modelos para elegir: descarga Canary, Parakeet o Whisper para más precisión o más idiomas, hasta 100. Después de la descarga funcionan sin conexión.
 
 SIN SUSCRIPCIÓN NI LÍMITES
 - Sin suscripción, sin compras en la app, sin anuncios y sin cuenta.
