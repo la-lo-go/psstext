@@ -6,7 +6,7 @@ import kotlin.math.abs
 
 /** Rules: docs/PLAN.md section 6.3 and docs/ATTRIBUTION-FAILURES.md. */
 const val ATTRIBUTION_WINDOW_MS = 3 * 60_000L
-private const val DURATION_TOLERANCE_MS = 1_000L
+const val DURATION_TOLERANCE_MS = 1_000L
 private const val CLEAR_MARGIN_MS = 30_000L
 
 data class AttributionResult(val hint: NotificationHint?, val attribution: Attribution)
