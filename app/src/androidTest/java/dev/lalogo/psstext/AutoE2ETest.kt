@@ -19,7 +19,7 @@ private const val MAX_START_WAIT_MS = 4_000L
 private const val FOLDER = "/sdcard/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes"
 
 /**
- * E2E-AUTO, E2E-ATTRIB, E2E-GROUP, E2E-START, E2E-SWAP, E2E-BATTERY. The test package plays WhatsApp: it posts MessagingStyle notifications
+ * E2E-AUTO, E2E-ATTRIB, E2E-GROUP, E2E-START, E2E-SWAP, E2E-BATTERY, E2E-QUEUE. The test package plays WhatsApp: it posts MessagingStyle notifications
  * in the WhatsApp format (docs/H0-SPIKE.md item 3) and writes PTT files into the voice notes folder.
  */
 class AutoE2ETest {
@@ -220,5 +220,45 @@ class AutoE2ETest {
         e.report.put("found", queued.size).put("whileLow", held.map { it["status"] }).put("afterReset", done.map { it["status"] })
         e.write("report-battery.json")
         assertTrue(e.report.toString(2), held.isNotEmpty() && held.all { it["status"] == "QUEUED" } && done.all { it["status"] == "DONE" })
+    }
+
+    /**
+     * E2E-QUEUE (docs/ENGINE-FAILURES.md Q3, Q17). A note that waits for the battery does not hold a shared note. A queued note that is in the
+     * trash when its request runs is transcribed after the user restores it.
+     */
+    @Test
+    fun queue_does_not_stall() {
+        setUpSource()
+        e.shell("dumpsys battery unplug")
+        e.shell("dumpsys battery set level 5")
+        Thread.sleep(2_000)
+        post("Ana", "Ana", group = false, durationSec = clip("es_02.opus").getDouble("durationSec"))
+        Thread.sleep(1_500)
+        val waiting = drop("es_02.opus")
+        val id = e.waitDb(60_000, "SELECT id FROM note") { it.isNotEmpty() }.first()["id"]
+        e.share("es_01.opus")
+        e.type("share_new_name", "Familia")
+        e.tap("share_create")
+        val whileLow = e.waitDb(120_000, "SELECT id, status FROM note") { r -> r.any { it["id"] != id && it["status"] == "DONE" } }
+        val sharedOk = whileLow.any { it["id"] != id && it["status"] == "DONE" } && whileLow.any { it["id"] == id && it["status"] == "QUEUED" }
+        e.screenshot("shared_while_low")
+
+        e.goHome()
+        e.device.wait(Until.findObject(By.textContains("Ana")), WAIT)?.click()
+        e.tap("note_menu_$id")
+        e.tap("action_delete")
+        val trashed = e.waitDb(10_000, "SELECT trashedAt FROM note WHERE id = $id") { it.first()["trashedAt"] != null }.first()["trashedAt"] != null
+        e.shell("dumpsys battery set level 80")
+        e.shell("dumpsys battery reset")
+        Thread.sleep(30_000)
+        val whileTrashed = e.query("SELECT status FROM note WHERE id = $id").first()["status"]
+        e.openMenu("menu_trash")
+        e.tap("restore_$id")
+        val restored = e.waitDb(120_000, "SELECT status FROM note WHERE id = $id") { it.first()["status"] == "DONE" }.first()["status"]
+        e.screenshot("restored")
+        e.report.put("file", waiting).put("whileLow", JSONArray(whileLow.map { JSONObject(it) })).put("sharedOk", sharedOk)
+            .put("trashed", trashed).put("whileTrashed", whileTrashed).put("afterRestore", restored)
+        e.write("report-queue.json")
+        assertTrue(e.report.toString(2), sharedOk && trashed && whileTrashed == "QUEUED" && restored == "DONE")
     }
 }
