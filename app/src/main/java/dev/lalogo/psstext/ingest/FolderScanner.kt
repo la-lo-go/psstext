@@ -11,6 +11,7 @@ import dev.lalogo.psstext.data.SourceGrant
 import dev.lalogo.psstext.data.Sources
 import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.data.shareDocumentId
+import java.io.FileInputStream
 
 /** WhatsApp voice-note file names: PTT-YYYYMMDD-WAnnnn.opus. */
 val VOICE_NOTE_NAME = Regex("""PTT-.*\.opus""", RegexOption.IGNORE_CASE)
@@ -21,7 +22,7 @@ data class FoundFile(val source: Source, val tree: Uri, val documentId: String, 
     val shareKey: String get() = shareDocumentId(name, size)
 }
 
-/** [youngFiles]: some files changed in the last 3 s and were skipped (docs/INGEST-FAILURES.md I7). */
+/** [youngFiles]: some files are possibly not complete and were skipped (docs/INGEST-FAILURES.md I7). */
 data class ScanResult(val files: List<FoundFile>, val youngFiles: Boolean)
 
 /** Lists the voice-note files of each granted tree with DocumentsContract queries. Failure list: docs/INGEST-FAILURES.md. */
@@ -44,8 +45,24 @@ class FolderScanner(private val context: Context, private val settings: Settings
         }
         val voice = docs.filter { (if (source.isCalls) isCallAudio(it.name) else VOICE_NOTE_NAME.matches(it.name)) && it.size > 0 && it.lastModified >= grant.since }
             .let { if (source.isCalls) it.sortedByDescending(Doc::lastModified).take(MAX_CALL_FILES) else it }
-        val (young, ready) = voice.partition { now - it.lastModified < WRITE_SETTLE_MS }
+        val (young, ready) = voice.partition { now - it.lastModified < WRITE_SETTLE_MS && (source.isCalls || !isWritten(tree, it, now)) }
         return ScanResult(ready.map { FoundFile(source, tree, it.id, it.name, it.size, it.lastModified) }, young.isNotEmpty())
+    }
+
+    /** True when the end of a young voice note shows that WhatsApp finished it (docs/INGEST-FAILURES.md I7). */
+    private fun isWritten(tree: Uri, doc: Doc, now: Long): Boolean = runCatching {
+        when (oggEnd(readTail(DocumentsContract.buildDocumentUriUsingTree(tree, doc.id)))) {
+            OggEnd.STREAM -> true
+            OggEnd.PAGE -> now - doc.lastModified >= PAGE_SETTLE_MS
+            OggEnd.CUT -> false
+        }
+    }.getOrDefault(false)
+
+    private fun readTail(uri: Uri): ByteArray = context.contentResolver.openFileDescriptor(uri, "r")!!.use { pfd ->
+        FileInputStream(pfd.fileDescriptor).use { input ->
+            input.channel.position((input.channel.size() - OGG_PAGE_MAX).coerceAtLeast(0))
+            input.readBytes()
+        }
     }
 
     /**
@@ -106,6 +123,7 @@ class FolderScanner(private val context: Context, private val settings: Settings
         const val MAX_CALL_FILES = 500
         val CALL_EXTENSIONS = setOf("amr", "awb", "m4a", "mp3", "aac", "wav", "flac", "ogg", "oga", "opus", "3gp", "3ga", "mka")
         const val WRITE_SETTLE_MS = 3_000L
+        const val PAGE_SETTLE_MS = 1_000L
         val WEEK = Regex("""\d{6}""")
         val PROJECTION = arrayOf(
             Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,

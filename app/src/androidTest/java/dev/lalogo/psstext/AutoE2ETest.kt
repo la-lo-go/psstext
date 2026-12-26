@@ -14,10 +14,12 @@ import java.io.File
 import java.time.LocalDate
 import java.time.temporal.IsoFields
 
+private const val SLOW_WRITE = -1L
+private const val MAX_START_WAIT_MS = 4_000L
 private const val FOLDER = "/sdcard/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes"
 
 /**
- * E2E-AUTO, E2E-ATTRIB, E2E-GROUP, E2E-BATTERY. The test package plays WhatsApp: it posts MessagingStyle notifications
+ * E2E-AUTO, E2E-ATTRIB, E2E-GROUP, E2E-START, E2E-BATTERY. The test package plays WhatsApp: it posts MessagingStyle notifications
  * in the WhatsApp format (docs/H0-SPIKE.md item 3) and writes PTT files into the voice notes folder.
  */
 class AutoE2ETest {
@@ -136,6 +138,43 @@ class AutoE2ETest {
         e.report.put("autoOk", autoOk).put("groupOk", groupOk).put("senderShown", senderShown).put("attribOk", attribOk).put("unconfirmedOk", unconfirmedOk)
         e.write()
         assertTrue(e.report.toString(2), autoOk && groupOk && senderShown && attribOk && unconfirmedOk)
+    }
+
+    /** E2E-START: the wait counts from the later of the notification and the last write of the file. */
+    @Test
+    fun starts_at_once() {
+        setUpSource()
+        val clip = clip("es_02.opus")
+        val waits = JSONArray()
+        var allOk = true
+        listOf(300L, 2_000L, 4_000L, 8_000L, SLOW_WRITE).forEachIndexed { i, delayMs ->
+            post("Ana", "Ana", group = false, durationSec = clip.getDouble("durationSec"))
+            if (delayMs == SLOW_WRITE) dropInTwoParts("es_02.opus") else { Thread.sleep(delayMs); drop("es_02.opus") }
+            waitNotes(i + 1, setOf("DONE", "FAILED"))
+            val row = e.query(
+                "SELECT n.status, n.durationMs, n.receivedAt, h.postedAt, t.createdAt - t.processingMs AS startedAt FROM note n " +
+                    "LEFT JOIN hint h ON h.usedByNoteId = n.id LEFT JOIN transcript t ON t.noteId = n.id ORDER BY n.id DESC LIMIT 1",
+            ).first()
+            val started = row["startedAt"]?.toLong() ?: 0L
+            val posted = row["postedAt"]?.toLong() ?: 0L
+            val waitMs = started - maxOf(posted, row["receivedAt"]!!.toLong())
+            val whole = Math.abs(row["durationMs"]!!.toLong() - clip.getDouble("durationSec") * 1000) < 300
+            allOk = allOk && row["status"] == "DONE" && whole && waitMs in 0..MAX_START_WAIT_MS
+            waits.put(JSONObject(row).put("case", if (delayMs == SLOW_WRITE) "two parts" else "file after $delayMs ms").put("waitMs", waitMs).put("sinceNotificationMs", started - posted).put("whole", whole))
+        }
+        e.report.put("waits", waits)
+        e.write("report-start.json")
+        assertTrue(e.report.toString(2), allOk)
+    }
+
+    /** Writes one half of the clip, waits, and writes the rest. */
+    private fun dropInTwoParts(file: String) {
+        val name = "PTT-%s-WA%04d.opus".format(LocalDate.now().toString().replace("-", ""), ++counter)
+        val src = File(e.ctx.getExternalFilesDir(null), "drop/$file").apply { parentFile!!.mkdirs() }
+        e.ctx.assets.open("corpus/$file").use { input -> src.outputStream().use { input.copyTo(it) } }
+        val half = src.length() / 2
+        val target = "\"$FOLDER/$week/$name\""
+        e.sh("head -c $half ${src.absolutePath} > $target; sleep 1.5; tail -c +${half + 1} ${src.absolutePath} >> $target")
     }
 
     /** E2E-BATTERY: with the default "Now, except low battery", a low battery holds the job. */

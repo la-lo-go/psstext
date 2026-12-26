@@ -13,7 +13,7 @@ Each line gives the failure, the cause, and the required behavior. The attributi
 | I4 | The user grants a week folder, not the voice notes folder. | The scanner also reads the files at the top level of the tree. The scan works until the week ends. Known limit: after that week, no new files come in that tree. |
 | I5 | About 500 week folders exist. | List the top level one time for each scan. Read the files of only 2 week folders. |
 | I6 | The folder has other files (`.nomedia`, temp files). | Accept only names that start with `PTT-` and end with `.opus` (any case), with a size larger than 0. |
-| I7 | WhatsApp still writes the file when the scan runs. | Skip files that changed in the last 3 s. Enqueue a scan again after 5 s. |
+| I7 | WhatsApp still writes the file when the scan runs. | A voice note is complete when its last Ogg page ends at the end of the file and has the end-of-stream flag. With no flag, it is complete when the file did not change for 1 s. Skip an incomplete file that changed in the last 3 s. Enqueue a scan again after 5 s. Call recordings always wait 3 s (C2). |
 | I8 | The first grant must not transcribe the full history. | Skip files with a `lastModified` before `grant.since`. |
 | I9 | The same file is found two times (two scans, or two grants that overlap). | The key is the SAF document ID. `knownDocuments` removes known files. The unique index on `documentId` makes a second insert do nothing. |
 | I10 | Too many new files for one SQL query (more than 999 variables). | Ask `knownDocuments` in blocks of 500 IDs. |
@@ -26,7 +26,7 @@ Each line gives the failure, the cause, and the required behavior. The attributi
 
 | ID | Failure | Required behavior |
 |---|---|---|
-| I20 | The notification arrives before the file. | The hint stays unused. The scan runs 5 s after the hint. If young unused hints remain after the scan, scan again after 30 s. |
+| I20 | The notification arrives before the file. | The hint stays unused. The scan runs at once and looks again each 500 ms while a hint of the last 15 s has no file (30 looks at most). The loop runs in the expedited worker, so the CPU stays awake. If young unused hints remain after the loop, scan again after 30 s. |
 | I21 | The file arrives before the notification. | A file with no hint that is younger than 3 min (listener on) stays out of the database. Scan again when the file is 3 min old. |
 | I22 | The system disconnects the notification listener. | `onListenerDisconnected` calls `requestRebind`. `onListenerConnected` enqueues a scan, which finds files of the missed time. |
 | I23 | WhatsApp posts the same message again (each new message posts the chat history again). | The unique index on (source, chatKey, messageTime, sender) ignores the duplicate. Only a new row starts a scan. |
@@ -34,7 +34,7 @@ Each line gives the failure, the cause, and the required behavior. The attributi
 | I25 | Group summary notification ("5 new messages"). | Skip notifications with `FLAG_GROUP_SUMMARY`. |
 | I26 | A notification of an other app. | `Sources.forNotificationPackage` gives null. Do nothing. |
 | I27 | Privacy: the notification has text of other messages. | The parser keeps only voice-note messages. It never keeps message text. |
-| I28 | A burst of notifications (busy group). | Each new hint enqueues a scan. The scans run one after the other (`APPEND_OR_REPLACE`). A scan does not add a follow-up scan when an other scan is already pending. |
+| I28 | A burst of notifications (busy group). | Each new hint enqueues a scan. A scan that waits for a file also finds the files of later hints. The scans run one after the other (`APPEND_OR_REPLACE`). A scan does not add a follow-up scan when an other scan is already pending. |
 | I29 | The large icon cannot be read or written. | Best effort. Keep the hint with no avatar path. |
 | I30 | The contact changes the photo. The old file stays in image caches. | The file name is `avatars/<source>_<sha1(key)>_<hash>.png`. The hash is the SHA-1 of the pixels of a 32x32 copy, so the same photo gives the same name and is not written again. A new photo gives a new file. Delete the old files of the chat and set the chat avatar path at once. A lock stops two parallel posts from deleting each other's file. |
 | I32 | An old hint has the path of an avatar file that a newer photo replaced. | The scan uses the hint avatar path only when the file exists. Else the chat keeps its avatar path. |
@@ -60,7 +60,8 @@ Each line gives the failure, the cause, and the required behavior. The attributi
 | I56 | The chat of the hint key was merged into an other chat. | Use the merge target (`docs/ATTRIBUTION-FAILURES.md` A12). |
 | I54 | A note insert and the hint mark are not atomic. | Do both in one Room transaction. |
 | I55 | Old unused hints keep private data. | Each scan deletes unused hints older than 24 h. |
-| I57 | The app is closed and the phone is in Doze or the app is in a low standby bucket. A normal or delayed WorkManager request waits for a maintenance window, often until the user opens the app. | Each scan request is expedited (`RUN_AS_NON_EXPEDITED_WORK_REQUEST` when the quota is empty). WorkManager refuses a delay on expedited work, so a delay (hint delay, follow-ups) runs as a timer in the process, and the timer then enqueues the scan. The bound notification listener keeps the process alive. One timer at a time: a later timer does nothing while an earlier one waits (I28). |
+| I57 | The app is closed and the phone is in Doze or the app is in a low standby bucket. A normal or delayed WorkManager request waits for a maintenance window, often until the user opens the app. | Each scan request is expedited (`RUN_AS_NON_EXPEDITED_WORK_REQUEST` when the quota is empty). WorkManager refuses a delay on expedited work, so a delay (follow-ups) runs as a timer in the process, and the timer then enqueues the scan. The bound notification listener keeps the process alive. One timer at a time: a later timer does nothing while an earlier one waits (I28). |
+| I59 | The scan runs at once, so the hint of a second chat is possibly not there yet. A file of the second chat then matches the first hint. | The duration must fit (A21). When the hint or the file has no duration, wait until the file is 5 s old, as before. Known limit: two chats send notes of the same length (1 s) in the same seconds. The first file can be `CONFIRMED` for the wrong chat. |
 | I58 | The system stops the process while a scan timer waits. | Known limit: that follow-up is lost. The hint stays unused, so the next notification, the next listener connection, or the next app start scans and finds the file. |
 
 ## Share-in of other audio

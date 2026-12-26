@@ -27,6 +27,7 @@ Gradle runs one connected test task for each project at a time. To run on a seco
 |---|---|---|
 | E2E-SHARE | `ShareE2ETest` | Share a clip, make a chat, transcript in the chat screen, notification. |
 | E2E-AUTO, E2E-ATTRIB, E2E-GROUP | `AutoE2ETest.auto_attrib_group` | SAF grant through the picker, notification then file, file then notification, two chats in the same minute (confirmed), same duration (unconfirmed), group sender. |
+| E2E-START | `AutoE2ETest.starts_at_once` | Time from the notification and the complete file to the start of the transcription, for a file 0.3 s, 2 s, 4 s and 8 s after the notification. A file that is written in two parts is transcribed whole. |
 | E2E-BATTERY | `AutoE2ETest.battery_low_waits` | Low battery holds the job. The job runs after the battery is back. |
 | E2E-WER | `WerE2ETest` | Canary download from the Models screen, every installed model on the corpus, WER, CER and RTF. |
 | E2E-RESOLVE | `ResolveE2ETest` | Chat locked to Japanese with Whistle and Canary: `NEEDS_MODEL`, detail `ja`, notification offers Whisper. |
