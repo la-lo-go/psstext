@@ -31,6 +31,9 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     /** A notification can arrive before its file: look again while a new hint has no file (docs/INGEST-FAILURES.md I20). */
     override suspend fun doWork(): Result {
+        // The process can start for this scan, before PsstextApp reads the setting.
+        TranscribeScheduler.batteryMode = settings.current().batteryMode
+        TranscribeScheduler.enqueueMissing(applicationContext, db.notes().pendingIds())
         var last = look()
         var looks = 1
         while (looks++ < MAX_LOOKS && db.hints().unusedSince(System.currentTimeMillis() - FILE_WAIT_MS) > 0) {

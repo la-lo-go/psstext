@@ -16,6 +16,9 @@ import dev.lalogo.psstext.work.ForegroundCatchUp
 import dev.lalogo.psstext.work.TranscribeScheduler
 import dev.lalogo.psstext.work.Transcriber
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.collectIndexed
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
@@ -30,7 +33,13 @@ class PsstextApp : Application() {
         }
         get<Notifier>().createChannels()
         val scope = get<CoroutineScope>()
-        scope.launch { get<SettingsRepository>().settings.collect { TranscribeScheduler.batteryMode = it.batteryMode } }
+        scope.launch {
+            get<SettingsRepository>().settings.map { it.batteryMode }.distinctUntilChanged().collectIndexed { i, mode ->
+                TranscribeScheduler.batteryMode = mode
+                // The first value is the saved setting, not a change (docs/ENGINE-FAILURES.md Q3).
+                if (i > 0) TranscribeScheduler.requeueWaiting(this@PsstextApp)
+            }
+        }
         // docs/ENGINE-FAILURES.md Q5, Q7, Q8, Q10: crash marker, stale RUNNING notes, and notes with no queued request.
         // The process can start with no Activity (boot, notification listener, WorkManager), so this runs here.
         scope.launch {

@@ -11,7 +11,6 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import androidx.room.withTransaction
-import androidx.work.WorkManager
 import dev.lalogo.psstext.audio.AudioDecoder
 import dev.lalogo.psstext.engine.decodeTurns
 import dev.lalogo.psstext.engine.encodeTurns
@@ -81,7 +80,7 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
     }
 
     private suspend fun known(note: VoiceNote): Pair<Long, Boolean> {
-        db.notes().restore(note.id, System.currentTimeMillis())
+        restore(note.id)
         return note.id to false
     }
 
@@ -149,9 +148,9 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
         trashAll(chatId).also { db.chats().setArchived(chatId, true) }
     }
 
-    suspend fun restoreChat(chatId: Long, noteIds: List<Long>) = db.withTransaction {
-        restoreAll(noteIds)
+    suspend fun restoreChat(chatId: Long, noteIds: List<Long>) {
         db.chats().setArchived(chatId, false)
+        restoreAll(noteIds)
     }
 
     /** Moves all notes of "No chat" to the trash. Returns their IDs for [restoreAll]. */
@@ -161,7 +160,14 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
         db.notes().activeIds(chatId).also { db.notes().trashAll(chatId, System.currentTimeMillis()) }
 
     // Chunks stay below the SQLite limit of bound variables.
-    suspend fun restoreAll(noteIds: List<Long>) = System.currentTimeMillis().let { now -> noteIds.chunked(SQL_CHUNK).forEach { db.notes().restoreAll(it, now) } }
+    suspend fun restoreAll(noteIds: List<Long>) {
+        val now = System.currentTimeMillis()
+        noteIds.chunked(SQL_CHUNK).forEach { db.notes().restoreAll(it, now) }
+        enqueueMissing()
+    }
+
+    /** The request of a queued note can run while the note is in the trash. It then does nothing (docs/ENGINE-FAILURES.md Q11, Q17). */
+    private suspend fun enqueueMissing() = TranscribeScheduler.enqueueMissing(context, db.notes().pendingIds())
 
     suspend fun confirm(noteId: Long) {
         val note = db.notes().get(noteId) ?: return
@@ -171,7 +177,10 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
     suspend fun move(noteId: Long, chatId: Long?) = db.notes().setChat(noteId, chatId, Attribution.MANUAL)
 
     suspend fun trash(noteId: Long) = db.notes().setTrashed(noteId, System.currentTimeMillis())
-    suspend fun restore(noteId: Long) = db.notes().restore(noteId, System.currentTimeMillis())
+    suspend fun restore(noteId: Long) {
+        db.notes().restore(noteId, System.currentTimeMillis())
+        enqueueMissing()
+    }
     suspend fun emptyTrash() = db.notes().emptyTrash()
 
     /**
@@ -190,7 +199,7 @@ class NoteRepository(private val context: Context, private val db: AppDatabase, 
             dao.clearNotes()
             dao.clearChats()
         }
-        WorkManager.getInstance(context).cancelUniqueWork(TranscribeScheduler.QUEUE)
+        TranscribeScheduler.cancelAll(context)
     }
     suspend fun setFavorite(noteId: Long, on: Boolean) = db.notes().setFavorite(noteId, on)
 

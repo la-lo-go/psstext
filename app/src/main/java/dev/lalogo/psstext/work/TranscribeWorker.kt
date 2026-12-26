@@ -26,6 +26,10 @@ class TranscribeWorker(context: Context, params: WorkerParameters) : CoroutineWo
 
     override suspend fun doWork(): Result {
         val noteId = inputData.getLong(TranscribeScheduler.KEY_NOTE, -1)
+        if (inputData.getBoolean(TranscribeScheduler.KEY_WAITING, false)) {
+            TranscribeScheduler.enqueueWaited(applicationContext, noteId)
+            return Result.success()
+        }
         done = counter.getInt(DONE, 0)
         total = maxOf(done + TranscribeScheduler.unfinished(applicationContext).size, done + 1)
         startForeground()
