@@ -13,7 +13,7 @@ Plan: `docs/PLAN.md` sections 6.4, 6.5, 6.6. The failure kind goes to `VoiceNote
 | D4 | Very long note (10 min or more). | Decode up to 30 min (about 115 MB of PCM). Longer: `FAILED`, detail `too_long`. Long jobs run as a foreground service. |
 | D5 | Sample rate not 16 kHz (Opus decoders give 48 kHz), or stereo. | Mix to mono. Box-filter decimation to 16 kHz. |
 | D6 | No decoder for the MIME type. | `FAILED`, detail `no_decoder`. |
-| D7 | Decoder stops with no end-of-stream flag. | Stop after 5 s with no output. Use the samples decoded so far. |
+| D7 | Decoder stops with no end-of-stream flag, or stops before it took all the input. | Stop after 5 s with no output. Use the samples decoded so far. With no samples: `FAILED`, detail `empty`. |
 | D8 | Shared URI grant ends before the job runs. | The share job is expedited. It runs after the requests before it in the queue (Q4), usually in the same process. If it fails: `FAILED`, detail `missing`. |
 
 ## Engine

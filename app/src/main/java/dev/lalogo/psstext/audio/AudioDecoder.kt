@@ -105,8 +105,9 @@ object AudioDecoder {
         while (true) {
             if (!inputDone) inputDone = feed(extractor, codec)
             val index = codec.dequeueOutputBuffer(info, TIMEOUT_US)
-            // A broken stream can stop the decoder before the end-of-stream flag. Stop after 5 s with no output.
-            if (index == MediaCodec.INFO_TRY_AGAIN_LATER && inputDone && ++idle > 500) break
+            // A broken stream can stop the decoder before the end-of-stream flag, or before it took all the input (D7). Stop after 5 s with no output.
+            idle = if (index == MediaCodec.INFO_TRY_AGAIN_LATER) idle + 1 else 0
+            if (idle > 500) break
             if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) format.update(codec.outputFormat)
             if (index >= 0 && read(codec, index, info, format, out)) break
         }
