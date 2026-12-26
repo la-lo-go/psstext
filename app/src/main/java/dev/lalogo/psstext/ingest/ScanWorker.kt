@@ -62,7 +62,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     private suspend fun known(documentIds: List<String>): Set<String> =
         documentIds.chunked(SQL_CHUNK).flatMap { db.notes().knownDocuments(it) }.toSet()
 
-    /** Returns the time to retry when the file must wait for a late notification (I21, I59), else null. */
+    /** Returns the time to retry when the file must wait, else null. */
     private suspend fun ingest(file: FoundFile, listenerOn: Boolean, now: Long): Long? {
         if (file.source.isCalls) return ingestCall(file)
         val t = file.lastModified
@@ -70,8 +70,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val candidates = db.hints().candidates(file.source.id, t - ATTRIBUTION_WINDOW_MS, t + ATTRIBUTION_WINDOW_MS)
         val result = attribute(t, duration, candidates)
         val hint = result.hint
-        if (hint == null && listenerOn && now - t < ATTRIBUTION_WINDOW_MS) return t + ATTRIBUTION_WINDOW_MS
-        if (hint != null && (hint.durationMs == null || duration == null) && now - t < TIME_ONLY_SETTLE_MS) return t + TIME_ONLY_SETTLE_MS
+        waitUntil(t, duration, hint, listenerOn, now)?.let { return it }
         val chat = hint?.let { chatFor(it) }
         val (status, detail) = statusFor(hint, chat, listenerOn)
         val note = VoiceNote(
@@ -84,6 +83,13 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         if (noteId != -1L && status == NoteStatus.QUEUED) TranscribeScheduler.enqueue(applicationContext, noteId, expedited = false)
         return null
+    }
+
+    /** A file waits for a late notification (I21). A match with no duration to compare waits for the hint of a second chat (I59). */
+    private fun waitUntil(fileTime: Long, duration: Long?, hint: NotificationHint?, listenerOn: Boolean, now: Long): Long? = when {
+        hint == null && listenerOn && now - fileTime < ATTRIBUTION_WINDOW_MS -> fileTime + ATTRIBUTION_WINDOW_MS
+        hint != null && (hint.durationMs == null || duration == null) && now - fileTime < TIME_ONLY_SETTLE_MS -> fileTime + TIME_ONLY_SETTLE_MS
+        else -> null
     }
 
     /**

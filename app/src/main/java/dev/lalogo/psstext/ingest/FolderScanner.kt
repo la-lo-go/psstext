@@ -45,9 +45,13 @@ class FolderScanner(private val context: Context, private val settings: Settings
         }
         val voice = docs.filter { (if (source.isCalls) isCallAudio(it.name) else VOICE_NOTE_NAME.matches(it.name)) && it.size > 0 && it.lastModified >= grant.since }
             .let { if (source.isCalls) it.sortedByDescending(Doc::lastModified).take(MAX_CALL_FILES) else it }
-        val (young, ready) = voice.partition { now - it.lastModified < WRITE_SETTLE_MS && (source.isCalls || !isWritten(tree, it, now)) }
+        val (young, ready) = voice.partition { isYoung(source, tree, it, now) }
         return ScanResult(ready.map { FoundFile(source, tree, it.id, it.name, it.size, it.lastModified) }, young.isNotEmpty())
     }
+
+    /** True when the file is possibly not complete (docs/INGEST-FAILURES.md I7, C2). */
+    private fun isYoung(source: Source, tree: Uri, doc: Doc, now: Long) =
+        now - doc.lastModified < WRITE_SETTLE_MS && (source.isCalls || !isWritten(tree, doc, now))
 
     /** True when the end of a young voice note shows that WhatsApp finished it (docs/INGEST-FAILURES.md I7). */
     private fun isWritten(tree: Uri, doc: Doc, now: Long): Boolean = runCatching {
