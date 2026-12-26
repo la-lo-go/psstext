@@ -1,8 +1,17 @@
-Cannot listen to a voice note now? Psstext writes it as text for you, automatically.
+Cannot listen to a voice note now? Psstext writes it as text for you, automatically, with speech models that run on your phone.
 
+LOCAL MODELS, NO CLOUD
+- The speech models run on your phone. No audio and no text leave the device.
+- Whistle is included and works at once, also with no connection.
+- Choose your model: download Canary, Parakeet or Whisper for more accuracy or more languages, up to 100. After the download, they work offline.
+
+NO SUBSCRIPTION, NO LIMITS
+- No subscription, no in-app purchases, no ads and no account.
+- No minute limit: your phone does the work.
+- Open source (Apache 2.0). Anyone can read the code.
+
+FUNCTIONS
 - Automatic: each new WhatsApp voice note becomes text with no action from you.
-- Private: speech recognition runs on your phone. No audio and no text leave the device. No account and no ads.
-- Fast and accurate models: Whistle works at once. Download Canary, Parakeet or Whisper for more accuracy and more languages.
 - Organized by chat, like WhatsApp. In groups, each note shows the sender.
 - Powerful search: words, exact phrases, sender, chat, dates, duration, language, tags. Psstext also finds similar words when you make a typo.
 - Translation for each chat, on the device.
@@ -10,8 +19,7 @@ Cannot listen to a voice note now? Psstext writes it as text for you, automatica
 - Copy and share from the notification.
 - Pin, favorites, tags, archive, Trash with undo, edit, transcribe again.
 - Export, backup and restore. App lock.
-- No minute limit.
 
-Psstext needs notification access to know when a voice note arrives. It keeps only the chat name, sender, time and duration of voice notes. It never keeps the text of other messages.
+Psstext needs notification access to know when a voice note arrives. It keeps only the chat name, chat picture, sender, time and duration of voice notes. It never keeps the text of other messages.
 
 Psstext is not affiliated with WhatsApp or Meta.
