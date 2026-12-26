@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -51,6 +52,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.lalogo.psstext.R
@@ -253,11 +255,12 @@ class ChoiceOption<T>(val value: T, val label: String, @param:DrawableRes val ic
 /**
  * Single choice as a connected button group: the checked button turns round and filled, the others keep inner
  * corners. It replaces a dialog with radio buttons for two to four short options.
+ * When a label does not fit its share of the width (long words, a large font), the buttons go one under the other.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun <T> ConnectedChoice(options: List<ChoiceOption<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+    RowOrColumn(modifier.fillMaxWidth(), ButtonGroupDefaults.ConnectedSpaceBetween) {
         options.forEachIndexed { i, option ->
             val shapes = when (i) {
                 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
@@ -267,13 +270,29 @@ fun <T> ConnectedChoice(options: List<ChoiceOption<T>>, selected: T, onSelect: (
             ToggleButton(
                 checked = option.value == selected,
                 onCheckedChange = { onSelect(option.value) },
-                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton }.testTag(option.tag),
+                modifier = Modifier.semantics { role = Role.RadioButton }.testTag(option.tag),
                 enabled = enabled,
                 shapes = shapes,
             ) {
                 option.icon?.let { Icon(painterResource(it), null, Modifier.size(ToggleButtonDefaults.IconSize)) }
-                Text(option.label, Modifier.padding(start = if (option.icon == null) 0.dp else ToggleButtonDefaults.IconSpacing), maxLines = 1)
+                Text(option.label, Modifier.padding(start = if (option.icon == null) 0.dp else ToggleButtonDefaults.IconSpacing))
             }
+        }
+    }
+}
+
+/** Children of equal width in one row, or of full width in a column when one of them needs more than its share. */
+@Composable
+private fun RowOrColumn(modifier: Modifier, gap: Dp, content: @Composable () -> Unit) = Layout(content, modifier) { children, constraints ->
+    val space = gap.roundToPx()
+    val share = (constraints.maxWidth - space * (children.size - 1)) / children.size
+    val stacked = children.any { it.maxIntrinsicWidth(Constraints.Infinity) > share }
+    val items = children.map { it.measure(Constraints.fixedWidth(if (stacked) constraints.maxWidth else share)) }
+    val height = if (stacked) items.sumOf { it.height } + space * (items.size - 1) else items.maxOf { it.height }
+    layout(constraints.maxWidth, height) {
+        items.fold(0) { at, item ->
+            if (stacked) item.placeRelative(0, at) else item.placeRelative(at, 0)
+            at + space + if (stacked) item.height else item.width
         }
     }
 }
