@@ -9,6 +9,7 @@ import dev.lalogo.psstext.engine.SPEAKER_PACK_ID
 import dev.lalogo.psstext.engine.CLASSIFIER_PACK_ID
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.foundation.shape.CircleShape
@@ -300,8 +301,8 @@ private fun Trailing(card: ModelCard, onAction: (ModelsAction) -> Unit) {
     when {
         d is DownloadState.Running || d is DownloadState.Queued -> Unit
         // An old failed job can stay in WorkManager after a later success. The installed row wins.
-        // The padding fills the 48 dp slot of the download button, so the check and the buttons share one center line.
-        card.installed -> Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.models_installed), Modifier.testTag("installed_$id").padding(12.dp), tint = MaterialTheme.colorScheme.primary)
+        // The check uses the same 48 dp slot as the download button. A fixed padding rounds differently and moves the check 1 px.
+        card.installed -> Icon(painterResource(R.drawable.ic_check_circle), stringResource(R.string.models_installed), Modifier.testTag("installed_$id").minimumInteractiveComponentSize(), tint = MaterialTheme.colorScheme.primary)
         else -> FilledTonalIconButton(onClick = { onAction(ModelsAction.Download(id)) }, modifier = Modifier.testTag("download_$id")) {
             val retry = d is DownloadState.Failed
             Icon(painterResource(if (retry) R.drawable.ic_refresh else R.drawable.ic_download), stringResource(if (retry) R.string.models_retry else R.string.models_download))
