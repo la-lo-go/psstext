@@ -25,6 +25,10 @@ powershell -File scripts/e2e.ps1 -Api 31
 
 The E2E run writes its artifacts (JSON reports, screenshots) to `e2e-artifacts/<time>-api<level>/`.
 
+## Release
+
+See `docs/RELEASE.md`. Privacy policy: `docs/PRIVACY.md`.
+
 ## License
 
 Apache-2.0. Model and data licenses: Settings > Licenses in the app, and `docs/CORPUS.md`.
