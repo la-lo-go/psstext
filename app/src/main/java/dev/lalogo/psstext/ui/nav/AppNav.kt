@@ -1,5 +1,10 @@
 package dev.lalogo.psstext.ui.nav
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
@@ -11,6 +16,7 @@ import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.calculateThreePaneScaffoldValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -79,6 +85,8 @@ private fun ListDetail(
     ListDetailPaneScaffold(
         directive = directive,
         value = value,
+        // In landscape the navigation bar or the camera is at a side. Here, because only the outer sides of the two panes need the space.
+        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         listPane = { HomeScreen(initialQuery = query, selectedChatId = selected?.chatId, hasSelection = selected != null, onOpenChat = onOpenChat, onNavigate = onNavigate) },
         detailPane = { selected?.let { ChatScreen(chatId = it.chatId, focusNoteId = it.noteId, showBack = !twoPanes, onBack = onBack) } },
     )
