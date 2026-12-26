@@ -13,6 +13,8 @@
     <string name="transcribing_progress">Transcribing %1$d of %2$d</string>
     <string name="lock_title">Psstext is locked</string>
     <string name="lock_unlock">Unlock</string>
+    <string name="lock_no_screen_lock">This phone no longer has a screen lock, so Psstext cannot check that it is you. Set a PIN, pattern or password on the phone, then come back. Your notes are safe.</string>
+    <string name="lock_open_settings">Open security settings</string>
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
     <string name="ok">OK</string>

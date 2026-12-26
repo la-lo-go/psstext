@@ -1,11 +1,13 @@
 package dev.lalogo.psstext
 
+import android.app.KeyguardManager
 import android.content.Intent
 import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.provider.Settings
 import android.widget.Toast
 import android.view.View
 import android.view.ViewTreeObserver
@@ -16,6 +18,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
@@ -60,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private var openNote by mutableStateOf<AppDestination.Chat?>(null)
     private var unlocked by mutableStateOf(false)
     private var lockOn = false
+    private var noScreenLock by mutableStateOf(false)
 
     private var ready = false
 
@@ -153,7 +159,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** With no PIN, pattern or password the system prompt fails with no message. The lock stays on: the user must set a screen lock. */
     private fun authenticate() {
+        noScreenLock = !getSystemService(KeyguardManager::class.java).isDeviceSecure
+        if (noScreenLock) return
         BiometricPrompt.Builder(this)
             .setTitle(getString(R.string.lock_title))
             .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
@@ -169,10 +178,15 @@ class MainActivity : ComponentActivity() {
     private fun LockScreen() {
         LaunchedEffect(Unit) { authenticate() }
         Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-            Column(Modifier.padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(painterResource(R.drawable.ic_lock), null)
                 Text(stringResource(R.string.lock_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
-                Button(onClick = ::authenticate, modifier = Modifier.testTag("unlock")) { Text(stringResource(R.string.lock_unlock)) }
+                if (noScreenLock) {
+                    Text(stringResource(R.string.lock_no_screen_lock), modifier = Modifier.padding(bottom = 16.dp).testTag("lock_no_screen_lock"), textAlign = TextAlign.Center)
+                    Button(onClick = { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }, modifier = Modifier.testTag("lock_settings")) { Text(stringResource(R.string.lock_open_settings)) }
+                } else {
+                    Button(onClick = ::authenticate, modifier = Modifier.testTag("unlock")) { Text(stringResource(R.string.lock_unlock)) }
+                }
             }
         }
     }
