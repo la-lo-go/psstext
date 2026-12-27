@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,7 +83,8 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
     val messageText = state.message?.let { stringResource(it.text()) }
     LaunchedEffect(state.message) {
         messageText ?: return@LaunchedEffect
-        snackbar.showSnackbar(messageText)
+        val stays = state.message == SettingsMessage.FOLDER_LOOKS_WRONG
+        snackbar.showSnackbar(messageText, withDismissAction = stays, duration = if (stays) SnackbarDuration.Indefinite else SnackbarDuration.Short)
         onAction(SettingsAction.MessageShown)
     }
     SubScreen(title = stringResource(R.string.settings_title), onBack = onBack, snackbar = snackbar, large = true) { padding ->
@@ -216,6 +218,7 @@ private fun WhatsAppSection(state: SettingsUiState, onAction: (SettingsAction) -
 /** The system folder picker. The result goes to the action of the source that asked for it. */
 @Composable
 private fun rememberFolderPicker(onAction: (SettingsAction) -> Unit): (Source) -> Unit {
+    val context = LocalContext.current
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val source = picking?.let(Sources::byId)
@@ -224,7 +227,7 @@ private fun rememberFolderPicker(onAction: (SettingsAction) -> Unit): (Source) -
     }
     return { source ->
         picking = source.id
-        picker.launch(source.initialUri)
+        picker.launch(source.startFolder(context))
     }
 }
 

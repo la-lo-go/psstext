@@ -198,11 +198,9 @@ class HomeViewModel(
         }
     }
 
-    /** The scan ignores files older than the grant time, so the first grant does not transcribe the full history. */
     fun folderPicked(uri: Uri) {
-        if (runCatching { app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }.isFailure) return
         viewModelScope.launch {
-            settings.setGrant(Sources.WHATSAPP.id, SourceGrant(uri.toString(), System.currentTimeMillis()))
+            if (!Access.grantFolder(app, settings, Sources.WHATSAPP, uri)) return@launch
             ScanScheduler.enqueue(app)
             if (Access.looksWrong(app, settings, Sources.WHATSAPP, uri)) Toast.makeText(app, R.string.folder_looks_wrong, Toast.LENGTH_LONG).show()
         }
