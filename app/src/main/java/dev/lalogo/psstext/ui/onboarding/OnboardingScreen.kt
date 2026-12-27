@@ -71,6 +71,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                         picker.launch(source.initialUri)
                     }
                 }
+                if (state.folderLooksWrong) Text(stringResource(R.string.folder_looks_wrong), color = MaterialTheme.colorScheme.error)
                 if (state.folderRefused) Text(stringResource(R.string.onboarding_folder_refused), color = MaterialTheme.colorScheme.error)
                 Item(R.drawable.ic_chat, stringResource(R.string.onboarding_notifications), stringResource(R.string.onboarding_notifications_hint), state.notificationsGranted, "grant_notifications", stringResource(R.string.onboarding_allow)) {
                     notifications.launch(Manifest.permission.POST_NOTIFICATIONS)

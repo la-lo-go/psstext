@@ -126,7 +126,7 @@ Verify the folder paths in H0. Do not hard-code them in more than one place.
 1. `WaNotificationListener.onNotificationPosted` receives a notification from a source package.
 2. The parser reads `MessagingStyle` extras. If a message is a voice note, save a `NotificationHint` (chat key, chat title, group flag, sender, post time, duration).
 3. Enqueue a unique `ScanWorker` (policy `APPEND_OR_REPLACE`, no delay). It waits for the file (`docs/INGEST-FAILURES.md` I7, I20).
-4. `ScanWorker` lists the newest subfolders of each granted tree. It finds files with no `VoiceNote` row (key: SAF document ID).
+4. `ScanWorker` lists the newest subfolders of each granted tree (by name and by change date, `docs/INGEST-FAILURES.md` I3). It finds files with no `VoiceNote` row (key: SAF document ID).
 5. For each new file: read the duration, run the attribution (6.3), insert a `VoiceNote` row with status `QUEUED`, and enqueue a `TranscribeWorker`.
 6. The app also runs `ScanWorker` when it comes to the front. This finds notes from missed notifications.
 

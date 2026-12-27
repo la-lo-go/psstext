@@ -39,14 +39,35 @@ class FolderScanner(private val context: Context, private val settings: Settings
         val granted = context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }
         val docs = if (granted) (if (source.isCalls) listCalls(tree) else listTree(tree)) else null
         if (docs == null) {
-            Log.w(TAG, "grant lost for ${source.id}")
-            settings.setGrant(source.id, null)
+            unreadable(source, grant, granted, now)
             return ScanResult(emptyList(), false)
         }
-        val voice = docs.filter { (if (source.isCalls) isCallAudio(it.name) else VOICE_NOTE_NAME.matches(it.name)) && it.size > 0 && it.lastModified >= grant.since }
-            .let { if (source.isCalls) it.sortedByDescending(Doc::lastModified).take(MAX_CALL_FILES) else it }
-        val (young, ready) = voice.partition { isYoung(source, tree, it, now) }
+        if (grant.failedAt != null) settings.setGrantFailed(source.id, null)
+        val (young, ready) = audioFiles(source, docs, grant.since).partition { isYoung(source, tree, it, now) }
         return ScanResult(ready.map { FoundFile(source, tree, it.id, it.name, it.size, it.lastModified) }, young.isNotEmpty())
+    }
+
+    private fun audioFiles(source: Source, docs: List<Doc>, since: Long): List<Doc> {
+        val files = docs.filter { it.size > 0 && it.lastModified >= since }
+        return if (source.isCalls) {
+            files.filter { isCallAudio(it.name) }.sortedByDescending { it.lastModified }.take(MAX_CALL_FILES)
+        } else {
+            files.filter { VOICE_NOTE_NAME.matches(it.name) }
+        }
+    }
+
+    /** The change time of the newest audio in the folder, with no limit on its age. 0 when there is none or the folder is not readable (I4b). */
+    fun newestAudio(source: Source, tree: Uri): Long =
+        audioFiles(source, (if (source.isCalls) listCalls(tree) else listTree(tree)).orEmpty(), since = 0).maxOfOrNull { it.lastModified } ?: 0L
+
+    /** The storage provider can fail for a short time. A removed grant does not come back, so the folder must fail for [LOST_MS] first (I1, I2). */
+    private suspend fun unreadable(source: Source, grant: SourceGrant, granted: Boolean, now: Long) {
+        val since = grant.failedAt ?: now
+        Log.w(TAG, "cannot read ${source.id}, granted=$granted, failing for ${now - since} ms")
+        when {
+            !granted || now - since >= LOST_MS -> settings.setGrant(source.id, null)
+            grant.failedAt == null -> settings.setGrantFailed(source.id, now)
+        }
     }
 
     /** True when the file is possibly not complete (docs/INGEST-FAILURES.md I7, C2). */
@@ -73,12 +94,14 @@ class FolderScanner(private val context: Context, private val settings: Settings
 
     /**
      * The tree is the voice notes folder (children are week folders) or one week folder (children are files).
-     * Null means a revoked grant (I1) or a missing folder (I2).
+     * Null means a revoked grant (I1), a missing folder, or a provider that is not ready (I2).
      */
     private fun listTree(tree: Uri): List<Doc>? = try {
         children(tree, DocumentsContract.getTreeDocumentId(tree))?.let { top ->
-            val weeks = top.filter { it.isDir && WEEK.matches(it.name) }.sortedByDescending { it.name }.take(WEEKS)
-            top.filterNot { it.isDir } + weeks.flatMap { children(tree, it.id).orEmpty() }
+            val weeks = top.filter { it.isDir && WEEK.matches(it.name) }
+            // The last days of December go to week 01 of the same year, so the newest folder can have a low name (I3b).
+            val newest = weeks.sortedByDescending { it.name }.take(WEEKS) + weeks.sortedByDescending { it.lastModified }.take(WEEKS)
+            top.filterNot { it.isDir } + newest.distinctBy { it.id }.flatMap { children(tree, it.id).orEmpty() }
         }
     } catch (e: SecurityException) {
         Log.w(TAG, "tree not readable", e)
@@ -125,6 +148,7 @@ class FolderScanner(private val context: Context, private val settings: Settings
     private companion object {
         const val TAG = "FolderScanner"
         const val WEEKS = 2
+        const val LOST_MS = 60 * 60_000L
         const val CALL_DEPTH = 2
         const val MAX_CALL_FILES = 500
         val CALL_EXTENSIONS = setOf("amr", "awb", "m4a", "mp3", "aac", "wav", "flac", "ogg", "oga", "opus", "3gp", "3ga", "mka")

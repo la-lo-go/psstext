@@ -34,6 +34,7 @@ data class OnboardingUiState(
     val notificationsGranted: Boolean = false,
     val grantedSources: Set<String> = emptySet(),
     val folderRefused: Boolean = false,
+    val folderLooksWrong: Boolean = false,
     val suggested: CatalogModel? = null,
     val downloadSuggested: Boolean = true,
     val finished: Boolean = false,
@@ -68,7 +69,8 @@ class OnboardingViewModel(
             }
             is OnboardingAction.FolderPicked -> viewModelScope.launch {
                 val ok = Access.grantFolder(context, settings, action.source, action.uri)
-                local.update { it.copy(folderRefused = !ok) }
+                val wrong = ok && Access.looksWrong(context, settings, action.source, action.uri)
+                local.update { it.copy(folderRefused = !ok, folderLooksWrong = wrong) }
             }
             is OnboardingAction.SetDownload -> local.update { it.copy(downloadSuggested = action.on) }
             OnboardingAction.Finish -> finish()

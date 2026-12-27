@@ -3,6 +3,7 @@ package dev.lalogo.psstext.ui.home
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.lalogo.psstext.data.NoteRepository
@@ -18,6 +19,8 @@ import dev.lalogo.psstext.search.QueryParser
 import dev.lalogo.psstext.search.QueryToken
 import dev.lalogo.psstext.search.SearchEngine
 import dev.lalogo.psstext.search.SearchResult
+import dev.lalogo.psstext.R
+import dev.lalogo.psstext.ui.onboarding.Access
 import dev.lalogo.psstext.ui.share.shareModule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Deferred
@@ -195,12 +198,11 @@ class HomeViewModel(
         }
     }
 
-    /** The scan ignores files older than the grant time, so the first grant does not transcribe the full history. */
     fun folderPicked(uri: Uri) {
-        if (runCatching { app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }.isFailure) return
         viewModelScope.launch {
-            settings.setGrant(Sources.WHATSAPP.id, SourceGrant(uri.toString(), System.currentTimeMillis()))
+            if (!Access.grantFolder(app, settings, Sources.WHATSAPP, uri)) return@launch
             ScanScheduler.enqueue(app)
+            if (Access.looksWrong(app, settings, Sources.WHATSAPP, uri)) Toast.makeText(app, R.string.folder_looks_wrong, Toast.LENGTH_LONG).show()
         }
     }
 

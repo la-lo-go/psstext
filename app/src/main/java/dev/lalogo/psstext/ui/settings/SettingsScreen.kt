@@ -1,10 +1,12 @@
 package dev.lalogo.psstext.ui.settings
 
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,7 +84,8 @@ fun SettingsScreen(onBack: () -> Unit, onNavigate: (AppDestination) -> Unit) {
     val messageText = state.message?.let { stringResource(it.text()) }
     LaunchedEffect(state.message) {
         messageText ?: return@LaunchedEffect
-        snackbar.showSnackbar(messageText)
+        val stays = state.message == SettingsMessage.FOLDER_LOOKS_WRONG
+        snackbar.showSnackbar(messageText, withDismissAction = stays, duration = if (stays) SnackbarDuration.Indefinite else SnackbarDuration.Short)
         onAction(SettingsAction.MessageShown)
     }
     SubScreen(title = stringResource(R.string.settings_title), onBack = onBack, snackbar = snackbar, large = true) { padding ->
@@ -197,7 +201,7 @@ private fun WhatsAppSection(state: SettingsUiState, onAction: (SettingsAction) -
     val pick = rememberFolderPicker(onAction)
     val folders = state.sources.map { source ->
         @Composable { seg: Segment ->
-            FolderRow(seg, source, granted = source.id in state.settings.grants, onPick = { pick(source) }) { onAction(SettingsAction.RemoveFolder(source)) }
+            FolderRow(seg, source, granted = source.id in state.settings.grants, newest = state.newestAudio[source.id], onPick = { pick(source) }) { onAction(SettingsAction.RemoveFolder(source)) }
         }
     }
     val listener: @Composable (Segment) -> Unit = {
@@ -215,6 +219,7 @@ private fun WhatsAppSection(state: SettingsUiState, onAction: (SettingsAction) -
 /** The system folder picker. The result goes to the action of the source that asked for it. */
 @Composable
 private fun rememberFolderPicker(onAction: (SettingsAction) -> Unit): (Source) -> Unit {
+    val context = LocalContext.current
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val source = picking?.let(Sources::byId)
@@ -223,7 +228,7 @@ private fun rememberFolderPicker(onAction: (SettingsAction) -> Unit): (Source) -
     }
     return { source ->
         picking = source.id
-        picker.launch(source.initialUri)
+        picker.launch(source.startFolder(context))
     }
 }
 
@@ -234,7 +239,7 @@ private fun CallsSection(state: SettingsUiState, onAction: (SettingsAction) -> U
     SegmentedGroup(
         stringResource(R.string.settings_section_calls),
         listOf { seg ->
-            FolderRow(seg, Sources.CALLS, granted = Sources.CALLS_ID in state.settings.grants, onPick = { pick(Sources.CALLS) }) {
+            FolderRow(seg, Sources.CALLS, granted = Sources.CALLS_ID in state.settings.grants, newest = state.newestAudio[Sources.CALLS_ID], onPick = { pick(Sources.CALLS) }) {
                 onAction(SettingsAction.RemoveFolder(Sources.CALLS))
             }
         },
@@ -248,25 +253,41 @@ private fun Source.folderLabel() = when {
     else -> R.string.settings_folder_whatsapp
 }
 
+/** [newest] is null until the folder is read. */
 @Composable
-private fun FolderRow(segment: Segment, source: Source, granted: Boolean, onPick: () -> Unit, onRemove: () -> Unit) {
-    val title = stringResource(source.folderLabel())
-    SegmentedRow(
-        segment, title, stringResource(if (granted) R.string.settings_folder_granted else R.string.settings_folder_missing), "settings_folder_row_${source.id}",
-        R.drawable.ic_folder_open,
-        trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (granted) {
-                    PsstextTextButton(onClick = onRemove, modifier = Modifier.testTag("settings_folder_remove_${source.id}")) {
-                        Text(stringResource(R.string.settings_folder_remove))
-                    }
-                }
-                PsstextTonalButton(onClick = onPick, modifier = Modifier.testTag("settings_folder_${source.id}")) {
-                    Text(stringResource(if (granted) R.string.settings_folder_change else R.string.settings_folder_grant))
+private fun folderStatus(granted: Boolean, newest: Long?): String = when {
+    !granted -> stringResource(R.string.settings_folder_missing)
+    newest == null -> stringResource(R.string.settings_folder_granted)
+    newest == 0L -> stringResource(R.string.settings_folder_empty)
+    else -> stringResource(R.string.settings_folder_newest, DateUtils.formatDateTime(LocalContext.current, newest, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME))
+}
+
+/** The status has its own line below the buttons, with the full width: beside them the date of the newest audio did not fit. */
+@Composable
+private fun FolderRow(segment: Segment, source: Source, granted: Boolean, newest: Long?, onPick: () -> Unit, onRemove: () -> Unit) = SegmentedBox(segment) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    // A weighted child of a FlowRow counts with its longest word, so the buttons go to the next line before a word breaks (a large font).
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_folder_open), null, Modifier.padding(end = 16.dp), tint = quiet)
+            Text(stringResource(source.folderLabel()), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        }
+        Row {
+            if (granted) {
+                PsstextTextButton(onClick = onRemove, modifier = Modifier.testTag("settings_folder_remove_${source.id}")) {
+                    Text(stringResource(R.string.settings_folder_remove))
                 }
             }
-        },
-        onClick = onPick,
+            PsstextTonalButton(onClick = onPick, modifier = Modifier.testTag("settings_folder_${source.id}")) {
+                Text(stringResource(if (granted) R.string.settings_folder_change else R.string.settings_folder_grant))
+            }
+        }
+    }
+    Text(
+        folderStatus(granted, newest),
+        Modifier.padding(start = 56.dp, end = 16.dp, top = 4.dp).testTag("settings_folder_status_${source.id}"),
+        style = MaterialTheme.typography.bodyMedium,
+        color = quiet,
     )
 }
 
@@ -434,6 +455,7 @@ private fun SettingsMessage.text(): Int = when (this) {
     SettingsMessage.DELETED_ALL -> R.string.settings_deleted_all
     SettingsMessage.WRITE_FAILED -> R.string.backup_write_failed
     SettingsMessage.FOLDER_REFUSED -> R.string.settings_folder_refused
+    SettingsMessage.FOLDER_LOOKS_WRONG -> R.string.folder_looks_wrong
     SettingsMessage.RESTORE_FORMAT -> R.string.backup_error_format
     SettingsMessage.RESTORE_VERSION -> R.string.backup_error_version
     SettingsMessage.RESTORE_INVALID -> R.string.backup_error_invalid

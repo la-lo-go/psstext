@@ -46,7 +46,7 @@ val settingsModule = module {
 }
 
 enum class SettingsMessage {
-    EXPORTED, BACKED_UP, RESTORED, DELETED_ALL, WRITE_FAILED, FOLDER_REFUSED,
+    EXPORTED, BACKED_UP, RESTORED, DELETED_ALL, WRITE_FAILED, FOLDER_REFUSED, FOLDER_LOOKS_WRONG,
     RESTORE_FORMAT, RESTORE_VERSION, RESTORE_INVALID, RESTORE_DATA, RESTORE_IO,
 }
 
@@ -60,6 +60,8 @@ data class SettingsUiState(
     val canLock: Boolean = false,
     val busy: Boolean = false,
     val message: SettingsMessage? = null,
+    /** Source ID to the time of the newest audio in its folder, 0 for none (docs/INGEST-FAILURES.md I4b). */
+    val newestAudio: Map<String, Long> = emptyMap(),
     val pendingDelete: PendingDelete? = null,
     /** The phone has AICore: the Gemini Nano switches show (docs/CLASSIFY-FAILURES.md K41). */
     val nanoSupported: Boolean = false,
@@ -109,6 +111,7 @@ private data class LocalState(
     val canLock: Boolean = false,
     val busy: Boolean = false,
     val message: SettingsMessage? = null,
+    val newestAudio: Map<String, Long> = emptyMap(),
     val pendingDelete: PendingDelete? = null,
     val nanoSupported: Boolean = false,
 )
@@ -144,6 +147,7 @@ class SettingsViewModel(
             canLock = l.canLock,
             busy = l.busy,
             message = l.message,
+            newestAudio = l.newestAudio,
             pendingDelete = l.pendingDelete,
             nanoSupported = l.nanoSupported,
         )
@@ -197,7 +201,10 @@ class SettingsViewModel(
                 repo.deleteAll()
                 local.update { it.copy(busy = false, message = SettingsMessage.DELETED_ALL) }
             }
-            SettingsAction.Refresh -> local.update { it.copy(listenerGranted = Access.listenerGranted(context), canLock = canLock()) }
+            SettingsAction.Refresh -> {
+                local.update { it.copy(listenerGranted = Access.listenerGranted(context), canLock = canLock()) }
+                viewModelScope.launch { readNewestAudio() }
+            }
             SettingsAction.MessageShown -> local.update { it.copy(message = null) }
             is SettingsAction.AskAutoDelete -> viewModelScope.launch { askAutoDelete(action.days) }
             SettingsAction.ConfirmAutoDelete -> viewModelScope.launch { local.value.pendingDelete?.let { applyAutoDelete(it.days) } }
@@ -231,6 +238,14 @@ class SettingsViewModel(
         }
         if (old != null && old != uri.toString()) runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(old), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         syncCallScan(source, true)
+        ScanScheduler.enqueue(context)
+        readNewestAudio()
+        if (Access.looksWrong(context, settings, source, uri)) local.update { it.copy(message = SettingsMessage.FOLDER_LOOKS_WRONG) }
+    }
+
+    private suspend fun readNewestAudio() {
+        val newest = settings.current().grants.mapNotNull { (id, grant) -> Sources.byId(id)?.let { id to Access.newestAudio(context, settings, it, Uri.parse(grant.treeUri)) } }.toMap()
+        local.update { it.copy(newestAudio = newest) }
     }
 
     /** docs/BACKUP-FAILURES.md B2, B3: a failed write shows one message. */

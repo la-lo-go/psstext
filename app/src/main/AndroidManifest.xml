@@ -11,10 +11,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
-    <!-- Package visibility: onboarding connects WhatsApp Business only when it is installed. -->
+    <!-- Package visibility: onboarding connects WhatsApp Business only when it is installed. The folder picker opens in the Cube ACR folder. -->
     <queries>
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
+        <package android:name="com.catalinagroup.callrecorder" />
+        <package android:name="com.catalinagroup.callrecorder.sgs" />
     </queries>
 
     <application

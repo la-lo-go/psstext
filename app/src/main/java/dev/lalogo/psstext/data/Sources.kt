@@ -10,6 +10,9 @@ data class Source(val id: String, val packageName: String, val folder: String) {
     /** Start location of the SAF folder picker. */
     val initialUri: Uri get() = DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE_AUTHORITY, "primary:$folder")
 
+    /** Cube ACR does not record to the system folder "Recordings" (docs/INGEST-FAILURES.md I4b). */
+    fun startFolder(context: Context): Uri = (Sources.CUBE.firstOrNull { isCalls && it.isInstalled(context) } ?: this).initialUri
+
     val isCalls: Boolean get() = id == Sources.CALLS_ID
 
     /** Keep the Int flags: `PackageInfoFlags` needs API 33, and `runCatching` hides that failure as "not installed". */
@@ -32,6 +35,9 @@ object Sources {
      */
     const val CALLS_ID = "calls"
     val CALLS = Source(CALLS_ID, "", "Recordings")
+
+    /** Only the packages (Google Play, Galaxy Store) and the start folder of the picker. The scan uses [CALLS]. */
+    val CUBE = listOf("com.catalinagroup.callrecorder", "com.catalinagroup.callrecorder.sgs").map { Source("cube", it, "Documents/CubeCallRecorder") }
 
     /** The sources that the folder scan reads. [all] stays the list of messenger apps. */
     val scanned = all + CALLS
