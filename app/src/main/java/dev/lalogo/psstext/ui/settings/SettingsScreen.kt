@@ -255,7 +255,7 @@ private fun folderStatus(granted: Boolean, newest: Long?): String = when {
     !granted -> stringResource(R.string.settings_folder_missing)
     newest == null -> stringResource(R.string.settings_folder_granted)
     newest == 0L -> stringResource(R.string.settings_folder_empty)
-    else -> stringResource(R.string.settings_folder_newest, DateUtils.formatDateTime(LocalContext.current, newest, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME))
+    else -> stringResource(R.string.settings_folder_newest, DateUtils.formatDateTime(LocalContext.current, newest, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NUMERIC_DATE))
 }
 
 @Composable
