@@ -19,7 +19,7 @@ private const val MAX_START_WAIT_MS = 4_000L
 private const val FOLDER = "/sdcard/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes"
 
 /**
- * E2E-AUTO, E2E-ATTRIB, E2E-GROUP, E2E-START, E2E-SWAP, E2E-BATTERY, E2E-QUEUE. The test package plays WhatsApp: it posts MessagingStyle notifications
+ * E2E-AUTO, E2E-ATTRIB, E2E-GROUP, E2E-START, E2E-WEEKS, E2E-SWAP, E2E-BATTERY, E2E-QUEUE. The test package plays WhatsApp: it posts MessagingStyle notifications
  * in the WhatsApp format (docs/H0-SPIKE.md item 3) and writes PTT files into the voice notes folder.
  */
 class AutoE2ETest {
@@ -78,7 +78,7 @@ class AutoE2ETest {
     }
 
     /** Writes a clip into the WhatsApp folder like a received voice note. */
-    private fun drop(file: String): String {
+    private fun drop(file: String, week: String = this.week): String {
         val name = "PTT-%s-WA%04d.opus".format(LocalDate.now().toString().replace("-", ""), ++counter)
         val src = File(e.ctx.getExternalFilesDir(null), "drop/$file").apply { parentFile!!.mkdirs() }
         e.ctx.assets.open("corpus/$file").use { input -> src.outputStream().use { input.copyTo(it) } }
@@ -189,6 +189,36 @@ class AutoE2ETest {
             .put("rows", JSONArray(rows.map { JSONObject(it) })).put("hints", e.query("SELECT chatTitle, postedAt, durationMs, usedByNoteId FROM hint").toString())
         e.write("report-swap.json")
         assertTrue(e.report.toString(2), before == "CONFIRMED" && result == listOf("UNCONFIRMED", "UNCONFIRMED", "CONFIRMED"))
+    }
+
+    /** E2E-WEEKS (docs/INGEST-FAILURES.md I2, I3b): the folder of the last days of December has the number 01 of the same year. */
+    @Test
+    fun finds_low_week_and_keeps_grant() {
+        setUpSource()
+        val year = LocalDate.now().year
+        e.sh("mkdir -p \"$FOLDER/${year}51\" \"$FOLDER/${year}52\" \"$FOLDER/${year}53\"; touch \"$FOLDER/${year}51/.nomedia\" \"$FOLDER/${year}52/.nomedia\" \"$FOLDER/${year}53/.nomedia\"; sleep 2; mkdir -p \"$FOLDER/${year}01\"")
+        val seconds = clip("es_02.opus").getDouble("durationSec")
+        post("Ana", "Ana", group = false, durationSec = seconds)
+        val low = drop("es_02.opus", week = "${year}01")
+        waitNotes(1, setOf("DONE", "FAILED"), 120_000)
+        val lowStatus = byFile(notes(), low)?.get("status")
+
+        // The scan of the app start finds no folder. The folder comes back before the next note.
+        e.sh("mv \"$FOLDER\" \"$FOLDER.away\"")
+        e.device.pressHome()
+        Thread.sleep(2_000)
+        e.launch()
+        Thread.sleep(8_000)
+        val bannerWhileAway = e.find("grant_folder", 2_000) != null
+        e.sh("mv \"$FOLDER.away\" \"$FOLDER\"")
+        post("Ana", "Ana", group = false, durationSec = seconds)
+        val after = drop("es_02.opus", week = "${year}01")
+        waitNotes(2, setOf("DONE", "FAILED"), 120_000)
+        val afterStatus = byFile(notes(), after)?.get("status")
+        e.screenshot("weeks")
+        e.report.put("lowWeek", lowStatus).put("bannerWhileAway", bannerWhileAway).put("afterReturn", afterStatus)
+        e.write("report-weeks.json")
+        assertTrue(e.report.toString(2), lowStatus == "DONE" && !bannerWhileAway && afterStatus == "DONE")
     }
 
     /** Writes one half of the clip, waits, and writes the rest. */

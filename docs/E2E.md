@@ -28,6 +28,7 @@ Gradle runs one connected test task for each project at a time. To run on a seco
 | E2E-SHARE | `ShareE2ETest` | Share a clip, make a chat, transcript in the chat screen, notification. |
 | E2E-AUTO, E2E-ATTRIB, E2E-GROUP | `AutoE2ETest.auto_attrib_group` | SAF grant through the picker, notification then file, file then notification, two chats in the same minute (confirmed), same duration (unconfirmed), group sender. |
 | E2E-START | `AutoE2ETest.starts_at_once` | Time from the notification and the complete file to the start of the transcription, for a file 0.3 s, 2 s, 4 s and 8 s after the notification. A file that is written in two parts is transcribed whole. |
+| E2E-WEEKS | `AutoE2ETest.finds_low_week_and_keeps_grant` | A note in a new week folder with a lower number than the old ones is found. The folder is not readable during one scan: the grant stays, and the next note is found. |
 | E2E-SWAP | `AutoE2ETest.same_length_is_unconfirmed` | A note is transcribed for one chat, then an other chat sends a note of the same length: both are unconfirmed. A note of the same length 15 s later is confirmed. |
 | E2E-BATTERY | `AutoE2ETest.battery_low_waits` | Low battery holds the job. The job runs after the battery is back. |
 | E2E-QUEUE | `AutoE2ETest.queue_does_not_stall` | Low battery holds an automatic note, but a shared note is transcribed. A queued note that is in the trash when its request runs is transcribed after a restore. |
