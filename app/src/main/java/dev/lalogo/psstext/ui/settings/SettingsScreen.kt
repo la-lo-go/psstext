@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -265,16 +266,21 @@ private fun folderStatus(granted: Boolean, newest: Long?): String = when {
 @Composable
 private fun FolderRow(segment: Segment, source: Source, granted: Boolean, newest: Long?, onPick: () -> Unit, onRemove: () -> Unit) = SegmentedBox(segment) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_folder_open), null, Modifier.padding(end = 16.dp), tint = quiet)
-        Text(stringResource(source.folderLabel()), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        if (granted) {
-            PsstextTextButton(onClick = onRemove, modifier = Modifier.testTag("settings_folder_remove_${source.id}")) {
-                Text(stringResource(R.string.settings_folder_remove))
-            }
+    // A weighted child of a FlowRow counts with its longest word, so the buttons go to the next line before a word breaks (a large font).
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_folder_open), null, Modifier.padding(end = 16.dp), tint = quiet)
+            Text(stringResource(source.folderLabel()), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         }
-        PsstextTonalButton(onClick = onPick, modifier = Modifier.testTag("settings_folder_${source.id}")) {
-            Text(stringResource(if (granted) R.string.settings_folder_change else R.string.settings_folder_grant))
+        Row {
+            if (granted) {
+                PsstextTextButton(onClick = onRemove, modifier = Modifier.testTag("settings_folder_remove_${source.id}")) {
+                    Text(stringResource(R.string.settings_folder_remove))
+                }
+            }
+            PsstextTonalButton(onClick = onPick, modifier = Modifier.testTag("settings_folder_${source.id}")) {
+                Text(stringResource(if (granted) R.string.settings_folder_change else R.string.settings_folder_grant))
+            }
         }
     }
     Text(
