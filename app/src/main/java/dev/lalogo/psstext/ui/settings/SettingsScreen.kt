@@ -258,28 +258,30 @@ private fun folderStatus(granted: Boolean, newest: Long?): String = when {
     !granted -> stringResource(R.string.settings_folder_missing)
     newest == null -> stringResource(R.string.settings_folder_granted)
     newest == 0L -> stringResource(R.string.settings_folder_empty)
-    else -> stringResource(R.string.settings_folder_newest, DateUtils.formatDateTime(LocalContext.current, newest, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NUMERIC_DATE))
+    else -> stringResource(R.string.settings_folder_newest, DateUtils.formatDateTime(LocalContext.current, newest, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME))
 }
 
+/** The status has its own line below the buttons, with the full width: beside them the date of the newest audio did not fit. */
 @Composable
-private fun FolderRow(segment: Segment, source: Source, granted: Boolean, newest: Long?, onPick: () -> Unit, onRemove: () -> Unit) {
-    val title = stringResource(source.folderLabel())
-    SegmentedRow(
-        segment, title, folderStatus(granted, newest), "settings_folder_row_${source.id}",
-        R.drawable.ic_folder_open,
-        trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (granted) {
-                    PsstextTextButton(onClick = onRemove, modifier = Modifier.testTag("settings_folder_remove_${source.id}")) {
-                        Text(stringResource(R.string.settings_folder_remove))
-                    }
-                }
-                PsstextTonalButton(onClick = onPick, modifier = Modifier.testTag("settings_folder_${source.id}")) {
-                    Text(stringResource(if (granted) R.string.settings_folder_change else R.string.settings_folder_grant))
-                }
+private fun FolderRow(segment: Segment, source: Source, granted: Boolean, newest: Long?, onPick: () -> Unit, onRemove: () -> Unit) = SegmentedBox(segment) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_folder_open), null, Modifier.padding(end = 16.dp), tint = quiet)
+        Text(stringResource(source.folderLabel()), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        if (granted) {
+            PsstextTextButton(onClick = onRemove, modifier = Modifier.testTag("settings_folder_remove_${source.id}")) {
+                Text(stringResource(R.string.settings_folder_remove))
             }
-        },
-        onClick = onPick,
+        }
+        PsstextTonalButton(onClick = onPick, modifier = Modifier.testTag("settings_folder_${source.id}")) {
+            Text(stringResource(if (granted) R.string.settings_folder_change else R.string.settings_folder_grant))
+        }
+    }
+    Text(
+        folderStatus(granted, newest),
+        Modifier.padding(start = 56.dp, end = 16.dp, top = 4.dp).testTag("settings_folder_status_${source.id}"),
+        style = MaterialTheme.typography.bodyMedium,
+        color = quiet,
     )
 }
 

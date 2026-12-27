@@ -83,8 +83,8 @@
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
-    <string name="settings_folder_whatsapp">WhatsApp voice notes folder</string>
-    <string name="settings_folder_business">WhatsApp Business voice notes folder</string>
+    <string name="settings_folder_whatsapp">WhatsApp folder</string>
+    <string name="settings_folder_business">WhatsApp Business folder</string>
     <string name="settings_folder_granted">Access is on</string>
     <string name="settings_folder_missing">No access</string>
     <string name="settings_folder_grant">Select</string>
@@ -218,7 +218,7 @@
     <string name="auto_delete_rule">Favorites stay. A note stays in the Trash for 30 days, then it is deleted for good.</string>
     <string name="auto_delete_confirm">Turn on</string>
     <string name="settings_section_calls">Call recordings</string>
-    <string name="settings_folder_calls">Call recordings folder</string>
+    <string name="settings_folder_calls">Calls folder</string>
     <string name="calls_chat">Calls</string>
     <string name="speaker_pack_title">Speaker separation</string>
     <string name="speaker_pack_body">Writes who speaks in each line. Useful for calls. It works with every speech model.</string>

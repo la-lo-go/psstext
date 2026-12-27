@@ -84,8 +84,8 @@
     <string name="settings_theme_system">Sistema</string>
     <string name="settings_theme_light">Claro</string>
     <string name="settings_theme_dark">Oscuro</string>
-    <string name="settings_folder_whatsapp">Carpeta de notas de voz de WhatsApp</string>
-    <string name="settings_folder_business">Carpeta de notas de voz de WhatsApp Business</string>
+    <string name="settings_folder_whatsapp">Carpeta de WhatsApp</string>
+    <string name="settings_folder_business">Carpeta de WhatsApp Business</string>
     <string name="settings_folder_granted">Acceso activado</string>
     <string name="settings_folder_missing">Sin acceso</string>
     <string name="settings_folder_grant">Elegir</string>
@@ -222,7 +222,7 @@
     <string name="auto_delete_rule">Los favoritos se quedan. Una nota está 30 días en la papelera y después se borra para siempre.</string>
     <string name="auto_delete_confirm">Activar</string>
     <string name="settings_section_calls">Grabaciones de llamadas</string>
-    <string name="settings_folder_calls">Carpeta de grabaciones de llamadas</string>
+    <string name="settings_folder_calls">Carpeta de llamadas</string>
     <string name="calls_chat">Llamadas</string>
     <string name="speaker_pack_title">Separación de voces</string>
     <string name="speaker_pack_body">Escribe quién habla en cada línea. Útil para llamadas. Funciona con todos los modelos de voz.</string>
