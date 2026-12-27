@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +37,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -43,7 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -255,45 +257,65 @@ class ChoiceOption<T>(val value: T, val label: String, @param:DrawableRes val ic
 /**
  * Single choice as a connected button group: the checked button turns round and filled, the others keep inner
  * corners. It replaces a dialog with radio buttons for two to four short options.
- * When a label does not fit its share of the width (long words, a large font), the buttons go one under the other.
+ * The buttons have the same width. When a label does not fit in it, each button gets the width that it needs. Only when
+ * that is also too wide (a large font), the buttons go one under the other, and the group turns its round corners too.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun <T> ConnectedChoice(options: List<ChoiceOption<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    RowOrColumn(modifier.fillMaxWidth(), ButtonGroupDefaults.ConnectedSpaceBetween) {
-        options.forEachIndexed { i, option ->
-            val shapes = when (i) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+fun <T> ConnectedChoice(options: List<ChoiceOption<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
+    SubcomposeLayout(modifier.fillMaxWidth()) { constraints ->
+        fun buttons(stacked: Boolean) = subcompose(stacked) {
+            options.forEachIndexed { i, option -> ChoiceButton(option, option.value == selected, enabled, choiceShapes(i, options.lastIndex, stacked)) { onSelect(option.value) } }
+        }
+        val gap = ButtonGroupDefaults.ConnectedSpaceBetween.roundToPx()
+        val room = constraints.maxWidth - gap * (options.size - 1)
+        val row = buttons(stacked = false)
+        val widths = row.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        if (widths.sum() > room) {
+            val items = buttons(stacked = true).map { it.measure(Constraints.fixedWidth(constraints.maxWidth)) }
+            layout(constraints.maxWidth, items.sumOf { it.height } + gap * (items.size - 1)) {
+                items.fold(0) { y, item -> item.placeRelative(0, y); y + item.height + gap }
             }
-            ToggleButton(
-                checked = option.value == selected,
-                onCheckedChange = { onSelect(option.value) },
-                modifier = Modifier.semantics { role = Role.RadioButton }.testTag(option.tag),
-                enabled = enabled,
-                shapes = shapes,
-            ) {
-                option.icon?.let { Icon(painterResource(it), null, Modifier.size(ToggleButtonDefaults.IconSize)) }
-                Text(option.label, Modifier.padding(start = if (option.icon == null) 0.dp else ToggleButtonDefaults.IconSpacing))
+        } else {
+            val share = room / options.size
+            val spare = (room - widths.sum()) / options.size
+            val items = row.mapIndexed { i, it -> it.measure(Constraints.fixedWidth(if (widths.max() <= share) share else widths[i] + spare)) }
+            layout(constraints.maxWidth, items.maxOf { it.height }) {
+                items.fold(0) { x, item -> item.placeRelative(x, 0); x + item.width + gap }
             }
         }
     }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun <T> ChoiceButton(option: ChoiceOption<T>, selected: Boolean, enabled: Boolean, shapes: ToggleButtonShapes, onSelect: () -> Unit) = ToggleButton(
+    checked = selected,
+    onCheckedChange = { onSelect() },
+    modifier = Modifier.semantics { role = Role.RadioButton }.testTag(option.tag),
+    enabled = enabled,
+    shapes = shapes,
+    // The default color of an option that is not selected is the color of a card, so its shape would not show.
+    colors = ToggleButtonDefaults.colors(
+        containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ),
+    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+) {
+    option.icon?.let { Icon(painterResource(it), null, Modifier.size(ToggleButtonDefaults.IconSize)) }
+    Text(option.label, Modifier.padding(start = if (option.icon == null) 0.dp else ToggleButtonDefaults.IconSpacing), maxLines = 1)
 }
 
-/** Children of equal width in one row, or of full width in a column when one of them needs more than its share. */
+/** Material has the shapes of a row only. In a column, the round corners are at the top and at the bottom. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RowOrColumn(modifier: Modifier, gap: Dp, content: @Composable () -> Unit) = Layout(content, modifier) { children, constraints ->
-    val space = gap.roundToPx()
-    val share = (constraints.maxWidth - space * (children.size - 1)) / children.size
-    val stacked = children.any { it.maxIntrinsicWidth(Constraints.Infinity) > share }
-    val items = children.map { it.measure(Constraints.fixedWidth(if (stacked) constraints.maxWidth else share)) }
-    val height = if (stacked) items.sumOf { it.height } + space * (items.size - 1) else items.maxOf { it.height }
-    layout(constraints.maxWidth, height) {
-        items.fold(0) { at, item ->
-            if (stacked) item.placeRelative(0, at) else item.placeRelative(at, 0)
-            at + space + if (stacked) item.height else item.width
-        }
+private fun choiceShapes(index: Int, last: Int, stacked: Boolean): ToggleButtonShapes {
+    val middle = ButtonGroupDefaults.connectedMiddleButtonShapes()
+    val round = 20.dp
+    val inner = 8.dp
+    return when {
+        index in 1..<last -> middle
+        stacked && index == 0 -> ToggleButtonShapes(RoundedCornerShape(round, round, inner, inner), middle.pressedShape, middle.checkedShape)
+        stacked -> ToggleButtonShapes(RoundedCornerShape(inner, inner, round, round), middle.pressedShape, middle.checkedShape)
+        index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+        else -> ButtonGroupDefaults.connectedTrailingButtonShapes()
     }
 }
 
