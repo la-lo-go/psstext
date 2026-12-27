@@ -1,5 +1,6 @@
 package dev.lalogo.psstext.ui.settings
 
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -197,7 +198,7 @@ private fun WhatsAppSection(state: SettingsUiState, onAction: (SettingsAction) -
     val pick = rememberFolderPicker(onAction)
     val folders = state.sources.map { source ->
         @Composable { seg: Segment ->
-            FolderRow(seg, source, granted = source.id in state.settings.grants, onPick = { pick(source) }) { onAction(SettingsAction.RemoveFolder(source)) }
+            FolderRow(seg, source, granted = source.id in state.settings.grants, newest = state.newestAudio[source.id], onPick = { pick(source) }) { onAction(SettingsAction.RemoveFolder(source)) }
         }
     }
     val listener: @Composable (Segment) -> Unit = {
@@ -234,7 +235,7 @@ private fun CallsSection(state: SettingsUiState, onAction: (SettingsAction) -> U
     SegmentedGroup(
         stringResource(R.string.settings_section_calls),
         listOf { seg ->
-            FolderRow(seg, Sources.CALLS, granted = Sources.CALLS_ID in state.settings.grants, onPick = { pick(Sources.CALLS) }) {
+            FolderRow(seg, Sources.CALLS, granted = Sources.CALLS_ID in state.settings.grants, newest = state.newestAudio[Sources.CALLS_ID], onPick = { pick(Sources.CALLS) }) {
                 onAction(SettingsAction.RemoveFolder(Sources.CALLS))
             }
         },
@@ -248,11 +249,20 @@ private fun Source.folderLabel() = when {
     else -> R.string.settings_folder_whatsapp
 }
 
+/** [newest] is null until the folder is read. */
 @Composable
-private fun FolderRow(segment: Segment, source: Source, granted: Boolean, onPick: () -> Unit, onRemove: () -> Unit) {
+private fun folderStatus(granted: Boolean, newest: Long?): String = when {
+    !granted -> stringResource(R.string.settings_folder_missing)
+    newest == null -> stringResource(R.string.settings_folder_granted)
+    newest == 0L -> stringResource(R.string.settings_folder_empty)
+    else -> stringResource(R.string.settings_folder_newest, DateUtils.formatDateTime(LocalContext.current, newest, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME))
+}
+
+@Composable
+private fun FolderRow(segment: Segment, source: Source, granted: Boolean, newest: Long?, onPick: () -> Unit, onRemove: () -> Unit) {
     val title = stringResource(source.folderLabel())
     SegmentedRow(
-        segment, title, stringResource(if (granted) R.string.settings_folder_granted else R.string.settings_folder_missing), "settings_folder_row_${source.id}",
+        segment, title, folderStatus(granted, newest), "settings_folder_row_${source.id}",
         R.drawable.ic_folder_open,
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -434,6 +444,7 @@ private fun SettingsMessage.text(): Int = when (this) {
     SettingsMessage.DELETED_ALL -> R.string.settings_deleted_all
     SettingsMessage.WRITE_FAILED -> R.string.backup_write_failed
     SettingsMessage.FOLDER_REFUSED -> R.string.settings_folder_refused
+    SettingsMessage.FOLDER_LOOKS_WRONG -> R.string.folder_looks_wrong
     SettingsMessage.RESTORE_FORMAT -> R.string.backup_error_format
     SettingsMessage.RESTORE_VERSION -> R.string.backup_error_version
     SettingsMessage.RESTORE_INVALID -> R.string.backup_error_invalid

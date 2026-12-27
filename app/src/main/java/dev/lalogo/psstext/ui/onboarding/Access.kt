@@ -13,9 +13,13 @@ import androidx.core.content.ContextCompat
 import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.data.Source
 import dev.lalogo.psstext.data.SourceGrant
+import dev.lalogo.psstext.ingest.FolderScanner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Special access and grants that onboarding and Settings both ask for (docs/PLAN.md section 5 and 6.1). */
 object Access {
+    private const val RECENT_MS = 30 * 24 * 60 * 60_000L
     private const val LISTENER_CLASS = "dev.lalogo.psstext.ingest.WaNotificationListener"
 
     fun listenerGranted(context: Context): Boolean = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
@@ -41,6 +45,13 @@ object Access {
     } catch (e: SecurityException) {
         false
     }
+
+    /** No audio of the last [RECENT_MS] in the folder: the user possibly picked a wrong one (docs/INGEST-FAILURES.md I4b). */
+    suspend fun looksWrong(context: Context, settings: SettingsRepository, source: Source, uri: Uri): Boolean =
+        newestAudio(context, settings, source, uri) < System.currentTimeMillis() - RECENT_MS
+
+    suspend fun newestAudio(context: Context, settings: SettingsRepository, source: Source, uri: Uri): Long =
+        withContext(Dispatchers.IO) { FolderScanner(context, settings).newestAudio(source, uri) }
 
     suspend fun removeFolder(context: Context, settings: SettingsRepository, source: Source, treeUri: String) {
         runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(treeUri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }

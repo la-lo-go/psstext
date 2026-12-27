@@ -56,6 +56,10 @@ class FolderScanner(private val context: Context, private val settings: Settings
         }
     }
 
+    /** The change time of the newest audio in the folder, with no limit on its age. 0 when there is none or the folder is not readable (I4b). */
+    fun newestAudio(source: Source, tree: Uri): Long =
+        audioFiles(source, (if (source.isCalls) listCalls(tree) else listTree(tree)).orEmpty(), since = 0).maxOfOrNull { it.lastModified } ?: 0L
+
     /** The storage provider can fail for a short time. A removed grant does not come back, so the folder must fail for [LOST_MS] first (I1, I2). */
     private suspend fun unreadable(source: Source, grant: SourceGrant, granted: Boolean, now: Long) {
         val since = grant.failedAt ?: now

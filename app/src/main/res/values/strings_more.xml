@@ -91,6 +91,9 @@
     <string name="settings_folder_change">Change</string>
     <string name="settings_folder_remove">Remove</string>
     <string name="settings_folder_refused">Psstext cannot keep access to this folder.</string>
+    <string name="folder_looks_wrong">This folder has no recent audio. Check that it is the correct one.</string>
+    <string name="settings_folder_empty">No audio in this folder. Is it the correct one?</string>
+    <string name="settings_folder_newest">Newest audio: %1$s</string>
     <string name="settings_listener">Notification access</string>
     <string name="settings_listener_on">On</string>
     <string name="settings_listener_off">Off. Checks only when you open the app.</string>

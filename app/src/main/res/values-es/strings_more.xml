@@ -92,6 +92,9 @@
     <string name="settings_folder_change">Cambiar</string>
     <string name="settings_folder_remove">Quitar</string>
     <string name="settings_folder_refused">Psstext no puede conservar el acceso a esta carpeta.</string>
+    <string name="folder_looks_wrong">Esta carpeta no tiene audios recientes. Comprueba que es la correcta.</string>
+    <string name="settings_folder_empty">No hay audios en esta carpeta. ¿Es la correcta?</string>
+    <string name="settings_folder_newest">Último audio: %1$s</string>
     <string name="settings_listener">Acceso a las notificaciones</string>
     <string name="settings_listener_on">Activado</string>
     <string name="settings_listener_off">Desactivado. Solo revisa al abrir la app.</string>
