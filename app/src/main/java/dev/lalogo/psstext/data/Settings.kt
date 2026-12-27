@@ -32,8 +32,11 @@ data class Appearance(
     val amoled: Boolean = false,
 )
 
-/** A persisted SAF tree grant. The scan ignores files older than [since]: the first grant must not transcribe the full history. */
-data class SourceGrant(val treeUri: String, val since: Long)
+/**
+ * A persisted SAF tree grant. The scan ignores files older than [since]: the first grant must not transcribe the full history.
+ * [failedAt]: the first of the scans in a row that could not read the folder (docs/INGEST-FAILURES.md I2).
+ */
+data class SourceGrant(val treeUri: String, val since: Long, val failedAt: Long? = null)
 
 data class AppSettings(
     val onboardingDone: Boolean = false,
@@ -85,6 +88,7 @@ class SettingsRepository(private val context: Context) {
         val nanoSummary = booleanPreferencesKey("nano_summary")
         fun grantUri(source: String) = stringPreferencesKey("grant_uri_$source")
         fun grantSince(source: String) = longPreferencesKey("grant_since_$source")
+        fun grantFailed(source: String) = longPreferencesKey("grant_failed_$source")
     }
 
     val settings: Flow<AppSettings> = context.store.data.map(::read)
@@ -109,7 +113,7 @@ class SettingsRepository(private val context: Context) {
         playbackSpeed = p[Keys.playbackSpeed] ?: 1f,
         autoDeleteDays = p[Keys.autoDeleteDays] ?: 0,
         appearance = readAppearance(p),
-        grants = Sources.scanned.mapNotNull { s -> p[Keys.grantUri(s.id)]?.let { s.id to SourceGrant(it, p[Keys.grantSince(s.id)] ?: 0L) } }.toMap(),
+        grants = Sources.scanned.mapNotNull { s -> p[Keys.grantUri(s.id)]?.let { s.id to SourceGrant(it, p[Keys.grantSince(s.id)] ?: 0L, p[Keys.grantFailed(s.id)]) } }.toMap(),
     )
 
     private fun readAppearance(p: Preferences) = Appearance(
@@ -139,7 +143,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setColorStyle(style: ColorStyle) = context.store.edit { it[Keys.style] = style.name }
     suspend fun setAmoled(on: Boolean) = context.store.edit { it[Keys.amoled] = on }
 
+    suspend fun setGrantFailed(source: String, at: Long?) = context.store.edit { p -> at?.let { p[Keys.grantFailed(source)] = it } ?: p.remove(Keys.grantFailed(source)) }
+
     suspend fun setGrant(source: String, grant: SourceGrant?) = context.store.edit { p ->
+        p.remove(Keys.grantFailed(source))
         if (grant == null) {
             p.remove(Keys.grantUri(source))
             p.remove(Keys.grantSince(source))
