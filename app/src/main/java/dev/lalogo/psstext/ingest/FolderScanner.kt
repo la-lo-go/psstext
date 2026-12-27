@@ -43,10 +43,17 @@ class FolderScanner(private val context: Context, private val settings: Settings
             return ScanResult(emptyList(), false)
         }
         if (grant.failedAt != null) settings.setGrantFailed(source.id, null)
-        val voice = docs.filter { (if (source.isCalls) isCallAudio(it.name) else VOICE_NOTE_NAME.matches(it.name)) && it.size > 0 && it.lastModified >= grant.since }
-            .let { if (source.isCalls) it.sortedByDescending(Doc::lastModified).take(MAX_CALL_FILES) else it }
-        val (young, ready) = voice.partition { isYoung(source, tree, it, now) }
+        val (young, ready) = audioFiles(source, docs, grant.since).partition { isYoung(source, tree, it, now) }
         return ScanResult(ready.map { FoundFile(source, tree, it.id, it.name, it.size, it.lastModified) }, young.isNotEmpty())
+    }
+
+    private fun audioFiles(source: Source, docs: List<Doc>, since: Long): List<Doc> {
+        val files = docs.filter { it.size > 0 && it.lastModified >= since }
+        return if (source.isCalls) {
+            files.filter { isCallAudio(it.name) }.sortedByDescending { it.lastModified }.take(MAX_CALL_FILES)
+        } else {
+            files.filter { VOICE_NOTE_NAME.matches(it.name) }
+        }
     }
 
     /** The storage provider can fail for a short time. A removed grant does not come back, so the folder must fail for [LOST_MS] first (I1, I2). */
