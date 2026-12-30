@@ -84,6 +84,7 @@ Each type needs a description and a video link ([source](https://support.google.
 |---|---|---|
 | `dataSync` | Download of a speech model that the user selects. | Network transfer: download. |
 | `dataSync` (Android 14 and earlier), `mediaProcessing` (Android 15 and later) | Transcription. | Media transcoding, or local processing. See the risk below. |
+| `mediaPlayback` | Playback of a voice note. The user taps Play in the notification. | Media playback. |
 
 **Known risk, accepted by the owner (2026-12-26).** Google lists `mediaProcessing` for the conversion of media files to other formats, and local `dataSync` only for tasks that the user starts. Psstext also starts this service for automatic transcriptions. The owner keeps it: the progress notification and long jobs are too useful. Do not hide the automatic use in the form. Use this explanation:
 

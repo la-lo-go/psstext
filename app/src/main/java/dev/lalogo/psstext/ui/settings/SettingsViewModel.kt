@@ -77,6 +77,7 @@ sealed interface SettingsAction {
     data class SetBattery(val mode: BatteryMode) : Pref
     data class SetWifiOnly(val on: Boolean) : Pref
     data class SetAppLock(val on: Boolean) : Pref
+    data class SetPauseOtherAudio(val on: Boolean) : Pref
     data class SetNotifyText(val mode: NotifyText) : Pref
     data class SetNanoCheck(val on: Boolean) : Pref
     data class SetNanoSummary(val on: Boolean) : Pref
@@ -165,6 +166,7 @@ class SettingsViewModel(
             is SettingsAction.SetWifiOnly -> settings.setWifiOnly(action.on)
             // The lock needs a biometric or a screen lock on the phone. Turning it off is always possible.
             is SettingsAction.SetAppLock -> if (!action.on || canLock()) settings.setAppLock(action.on)
+            is SettingsAction.SetPauseOtherAudio -> settings.setPauseOtherAudio(action.on)
             is SettingsAction.SetNotifyText -> settings.setNotifyText(action.mode)
             is SettingsAction.SetNanoCheck -> settings.setNanoCheck(action.on)
             is SettingsAction.SetNanoSummary -> settings.setNanoSummary(action.on)

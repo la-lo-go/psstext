@@ -39,7 +39,7 @@ class NotifyE2ETest {
         Thread.sleep(1_000)
         e.device.pressBack()
         e.report.put("hasPublicVersion", open.contains("publicVersion=Notification")).put("visibilityPrivate", open.contains("vis=PRIVATE"))
-            .put("copyAndShareActions", open.contains("actions=2")).put("copyVisibleInShade", copy != null)
+            .put("playCopyAndShareActions", open.contains("actions=3")).put("copyVisibleInShade", copy != null)
             .put("textInNotification", text.isNotBlank() && open.contains(text.take(15)))
 
         // App lock on: a new notification shows no transcript.
@@ -84,7 +84,7 @@ class NotifyE2ETest {
         e.write()
         assertTrue(
             e.report.toString(2),
-            e.report.getBoolean("hasPublicVersion") && e.report.getBoolean("copyAndShareActions") && e.report.getBoolean("textInNotification") &&
+            e.report.getBoolean("hasPublicVersion") && e.report.getBoolean("playCopyAndShareActions") && e.report.getBoolean("textInNotification") &&
                 hidden && e.report.getBoolean("lockScreenShown"),
         )
     }

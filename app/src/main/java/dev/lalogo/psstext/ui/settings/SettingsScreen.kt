@@ -165,6 +165,12 @@ private fun GeneralSection(state: SettingsUiState, onAction: (SettingsAction) ->
                     enabled = state.canLock || s.appLock,
                 ) { on -> onAction(SettingsAction.SetAppLock(on)) }
             },
+            {
+                SegmentedSwitchRow(
+                    it, stringResource(R.string.settings_pause_other_audio), stringResource(R.string.settings_pause_other_audio_hint), "settings_pause_other_audio", s.pauseOtherAudio,
+                    icon = R.drawable.ic_pause,
+                ) { on -> onAction(SettingsAction.SetPauseOtherAudio(on)) }
+            },
             { NotifyTextRow(it, s.notifyText, s.appLock, onAction) },
         ),
     )

@@ -14,6 +14,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.lalogo.psstext.MainActivity
@@ -24,6 +25,7 @@ import dev.lalogo.psstext.data.SettingsRepository
 import dev.lalogo.psstext.data.db.AppDatabase
 import dev.lalogo.psstext.engine.CatalogModel
 import dev.lalogo.psstext.models.DownloadWorker
+import dev.lalogo.psstext.playback.NotePlaybackService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -95,9 +97,11 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         when {
             // With the app lock on, no notification shows the transcript (docs/PLAN.md section 5).
             locked -> builder.setContentText(public)
-            // K53: no text and no Copy or Share action, which would give the text.
+            // K53: no text and no Play, Copy or Share action, which would give the text.
             hidden != null -> builder.setContentText(shown)
             else -> builder.setContentText(shown).setStyle(NotificationCompat.BigTextStyle().bigText(shown))
+                // playbackNotification replaces the first action.
+                .addAction(R.drawable.ic_play_arrow, context.getString(R.string.chat_play), playIntent(noteId, 0))
                 .addAction(R.drawable.ic_content_copy, context.getString(R.string.action_copy), copyIntent(noteId))
                 .addAction(R.drawable.ic_share, context.getString(R.string.action_share), shareIntent(noteId, text))
         }
@@ -183,6 +187,40 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
         }
         return style
     }
+
+    /**
+     * The notification of [noteId] that is on screen, with Pause or Play as its first action, or null when it is gone
+     * (docs/PLAYER-FAILURES.md P23, P26). A copy of the active one keeps the text, the channel and the group.
+     */
+    fun playbackNotification(noteId: Long, playing: Boolean, positionMs: Int = 0): Notification? {
+        val shown = context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.id == noteId.toInt() }?.notification ?: return null
+        val icon = Icon.createWithResource(context, if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow)
+        val label = context.getString(if (playing) R.string.chat_pause else R.string.chat_play)
+        val toggle = Notification.Action.Builder(icon, label, if (playing) pauseIntent(noteId) else playIntent(noteId, positionMs)).build()
+        return Notification.Builder.recoverBuilder(context, shown)
+            .setActions(toggle, *shown.actions.orEmpty().drop(1).toTypedArray())
+            // P26: Android 14 and later let the user dismiss the notification of a foreground service.
+            .setDeleteIntent(if (playing) pauseIntent(noteId) else null)
+            .build()
+            .apply { flags = flags and (Notification.FLAG_FOREGROUND_SERVICE or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR).inv() }
+    }
+
+    fun playbackStopped(noteId: Long, positionMs: Int) {
+        playbackNotification(noteId, playing = false, positionMs)?.let { post(noteId.toInt(), it) }
+    }
+
+    fun placeholder(): Notification = publicVersion(context.getString(R.string.app_name))
+
+    /** A foreground service, not a receiver: Android 15 and later refuse the audio focus to an app with no visible activity and no such service. */
+    private fun playIntent(noteId: Long, positionMs: Int) = PendingIntent.getForegroundService(
+        context, noteId.toInt(),
+        Intent(context, NotePlaybackService::class.java).setAction(NotePlaybackService.ACTION_PLAY).putExtra(EXTRA_NOTE, noteId).putExtra(NotePlaybackService.EXTRA_POSITION, positionMs),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun pauseIntent(noteId: Long) = PendingIntent.getService(
+        context, noteId.toInt(), Intent(context, NotePlaybackService::class.java).setAction(NotePlaybackService.ACTION_PAUSE), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun copyIntent(noteId: Long) = PendingIntent.getBroadcast(
         context, noteId.toInt(), Intent(context, CopyReceiver::class.java).putExtra(EXTRA_NOTE, noteId), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

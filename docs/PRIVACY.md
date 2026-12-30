@@ -44,7 +44,7 @@ Psstext does not sell or share your data. Text leaves the app only when you copy
 | Notification access | To start a transcription when a voice note arrives. |
 | Notifications | To show the transcript. |
 | Internet, network state | To download models and translation languages. |
-| Foreground service | Long transcriptions and downloads. |
+| Foreground service | Long transcriptions, downloads, and playback of a voice note from its notification. |
 | Biometric | Optional app lock. Psstext never receives your biometric data. |
 
 ## Keep and delete your data

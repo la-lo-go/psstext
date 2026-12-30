@@ -51,7 +51,7 @@ You can use one model for all chats, or a different model and language for each 
 
 **Read**
 - See your notes by chat, like in WhatsApp. In groups, each note shows who sent it.
-- Copy or share the text from the notification.
+- Play the voice note, or copy or share its text, from the notification.
 - Translate a chat on your phone. The original is one tap away.
 - Get a summary of long notes, on phones with Gemini Nano (English, Japanese and Korean).
 

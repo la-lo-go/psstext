@@ -197,6 +197,8 @@
     <string name="settings_accent_custom">Color personalizado</string>
     <string name="settings_accent_use">Usar</string>
     <string name="settings_accent_invalid">Seis dígitos hexadecimales, por ejemplo 00796B</string>
+    <string name="settings_pause_other_audio">Pausar otros audios</string>
+    <string name="settings_pause_other_audio_hint">La música y otras apps se pausan mientras suena una nota de voz</string>
     <string name="settings_notify_text">Texto de la notificación</string>
     <string name="settings_notify_start">Inicio</string>
     <string name="settings_notify_full">Texto completo</string>
