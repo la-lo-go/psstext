@@ -91,7 +91,7 @@ Each type needs a description and a video link ([source](https://support.google.
 
 In the video, show a transcription that the user starts (share-in), its notification, and the end of the service.
 
-If Google refuses it: use `dataSync` for all transcriptions, start the service only for user requests, and remove `FOREGROUND_SERVICE_MEDIA_PROCESSING`. Automatic jobs already run without the service when Android refuses it (docs/ENGINE-FAILURES.md Q9), but with no progress notification, and the system can stop a long job.
+If Google refuses it: use `dataSync` for all transcriptions, start the service only for user requests, and remove `FOREGROUND_SERVICE_MEDIA_PROCESSING`. Automatic jobs already run without the service when Android refuses it (docs/ENGINE-FAILURES.md Q9), but the system can stop a long job.
 
 ## 6. Checks before the first upload
 

@@ -37,10 +37,9 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
     fun createChannels() {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.channel_transcriptions), NotificationManager.IMPORTANCE_LOW))
-        // A channel keeps its importance after the first creation, so the silent queue channel has a new ID.
-        nm.deleteNotificationChannel("work")
-        nm.deleteNotificationChannel("queue")
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_WORK, context.getString(R.string.channel_work), NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
+        // A channel keeps its importance after the first creation, so each new importance of the queue channel has a new ID.
+        listOf("work", "queue", "queue_min").forEach(nm::deleteNotificationChannel)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_WORK, context.getString(R.string.channel_work), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         nm.createNotificationChannel(NotificationChannel(CHANNEL_ALERTS, context.getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_MODELS, context.getString(R.string.channel_models), NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(DownloadWorker.CHANNEL, context.getString(R.string.download_channel_name), NotificationManager.IMPORTANCE_LOW))
@@ -230,6 +229,8 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setProgress(total, done, false)
+            // N38: Android 12 and later show it only after 10 s by default. Most notes end before that.
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(lockScreen)
             .build()
@@ -243,11 +244,13 @@ class Notifier(private val context: Context, private val db: AppDatabase, privat
     }
 
     @android.annotation.SuppressLint("MissingPermission")
-    private fun post(id: Int, notification: Notification) = runCatching { manager.notify(id, notification) }
+    fun post(id: Int, notification: Notification) = runCatching { manager.notify(id, notification) }
+
+    fun cancel(id: Int) = manager.cancel(id)
 
     companion object {
         const val CHANNEL = "transcriptions"
-        const val CHANNEL_WORK = "queue_min"
+        const val CHANNEL_WORK = "queue_low"
         const val CHANNEL_MODELS = "models"
         const val CHANNEL_ALERTS = "alerts"
         private const val GROUP_PREFIX = "chat_"

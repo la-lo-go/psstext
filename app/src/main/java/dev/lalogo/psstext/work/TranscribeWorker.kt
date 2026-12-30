@@ -23,6 +23,7 @@ class TranscribeWorker(context: Context, params: WorkerParameters) : CoroutineWo
     private val counter = context.getSharedPreferences("transcribe_queue", Context.MODE_PRIVATE)
     private var done = 0
     private var total = 1
+    private var postedWithoutService = false
 
     override suspend fun doWork(): Result {
         val noteId = inputData.getLong(TranscribeScheduler.KEY_NOTE, -1)
@@ -44,13 +45,16 @@ class TranscribeWorker(context: Context, params: WorkerParameters) : CoroutineWo
             // Q2: a failed request would fail all the requests after it in the chain.
             Log.w(TAG, "job failed", e)
             runCatching { db.notes().get(noteId)?.takeIf { it.status == NoteStatus.QUEUED || it.status == NoteStatus.RUNNING }?.let { db.notes().setStatus(noteId, NoteStatus.FAILED, "engine") } }
+        } finally {
+            // N39: no service removes this notification.
+            if (postedWithoutService) notifier.cancel(FOREGROUND_ID)
         }
         val last = TranscribeScheduler.unfinished(applicationContext).none { it.id != id }
         counter.edit { putInt(DONE, if (last) 0 else done + 1) }
         return Result.success()
     }
 
-    /** Q9: the system can refuse a foreground service started from the background. The job then runs with no notification. */
+    /** Q9: the system can refuse a foreground service started from the background. The job then posts the notification itself (N39). */
     private suspend fun startForeground() {
         try {
             setForeground(getForegroundInfo())
@@ -58,6 +62,7 @@ class TranscribeWorker(context: Context, params: WorkerParameters) : CoroutineWo
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "foreground service refused", e)
+            postedWithoutService = runCatching { notifier.post(FOREGROUND_ID, getForegroundInfo().notification) }.isSuccess
         }
     }
 
