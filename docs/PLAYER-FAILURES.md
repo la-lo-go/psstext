@@ -41,7 +41,7 @@ Scope: `playback/EarSwitch.kt`, for the chat player and the notification player.
 
 | ID | Failure | Required behavior |
 |---|---|---|
-| P40 | The user puts the phone to the ear while a note plays. The loudspeaker continues. | The note continues on the earpiece only, with the call volume. The player opens the note again with the voice usage, because `MediaPlayer` cannot change its attributes after `prepare`. Away from the ear, the note continues on the loudspeaker. |
+| P40 | The user puts the phone to the ear while a note plays. The loudspeaker continues. | The note continues on the earpiece only, with the call volume. The player opens the note again with the voice usage, because `MediaPlayer` cannot change its attributes after `prepare`. Away from the ear, the note pauses: a private note must not continue on the loudspeaker. The next Play uses the loudspeaker, from the same position. |
 | P41 | The cheek touches the screen. | The screen is off while the phone is at the ear. |
 | P42 | Headphones are connected and something covers the sensor. | No change: the sound stays in the headphones and the screen stays on. |
 | P43 | The device has no earpiece or no proximity sensor (tablet). | No change of the speaker. |

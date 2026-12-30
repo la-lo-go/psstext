@@ -286,7 +286,7 @@ Design rules (from `C:\dev\PassAndroid\docs\research\material-3-expressive-2026.
 - Status uses text or an icon together with color.
 - Swipe actions also exist in a menu and as accessibility custom actions.
 - Use `NavigableListDetailPaneScaffold` for Home and Chat.
-- Phone at the ear: the note plays on the earpiece and the screen is off (`docs/PLAYER-FAILURES.md` P40 to P47). Setting "Pause other audio" (off by default): music pauses while a note plays.
+- Phone at the ear: the note plays on the earpiece and the screen is off. Away from the ear, the note pauses (`docs/PLAYER-FAILURES.md` P40 to P47). Setting "Pause other audio" (off by default): music pauses while a note plays.
 - Player: highlight the current word when `wordsJson` exists. A tap on a word moves playback to it. Without timestamps, show a plain seek bar.
 
 ## 11. Testing (E2E only)

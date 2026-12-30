@@ -13,10 +13,10 @@ import android.os.PowerManager
 
 /**
  * Tells a player that the phone is at the ear, and keeps the screen off there (docs/PLAYER-FAILURES.md P40 to P47).
- * MediaPlayer cannot change its attributes after prepare, so on each change the player opens the note again with
- * [attributes]. Use it on the main thread only.
+ * MediaPlayer cannot change its attributes after prepare, so in [onNear] the player opens the note again with
+ * [attributes]. In [onAway] it pauses. Use it on the main thread only.
  */
-class EarSwitch(context: Context, private val onChange: () -> Unit) : SensorEventListener {
+class EarSwitch(context: Context, private val onNear: () -> Unit, private val onAway: () -> Unit) : SensorEventListener {
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val audio = context.getSystemService(AudioManager::class.java)
     private val proximity: Sensor? = sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY)
@@ -56,7 +56,7 @@ class EarSwitch(context: Context, private val onChange: () -> Unit) : SensorEven
         if (!listening || near == atEar) return
         atEar = near
         if (near) screenOff?.acquire() else screenOff?.release()
-        onChange()
+        if (near) onNear() else onAway()
     }
 
     override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit

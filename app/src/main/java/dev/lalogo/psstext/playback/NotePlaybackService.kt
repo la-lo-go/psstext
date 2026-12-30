@@ -35,7 +35,7 @@ class NotePlaybackService : Service() {
     private val notifier: Notifier by inject()
     private val scope = MainScope()
     private val focus by lazy { SpeechFocus(this) { pause() } }
-    private val ear by lazy { EarSwitch(this) { reroute() } }
+    private val ear by lazy { EarSwitch(this, onNear = { reroute() }, onAway = { pause() }) }
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = pause()
     }
@@ -84,7 +84,7 @@ class NotePlaybackService : Service() {
         loading = scope.launch { if (!load(id, fromMs)) finish(0) }
     }
 
-    /** P40: the note continues on the other speaker, a short part before the change. */
+    /** P40: the note continues on the earpiece, a short part before the change. */
     private fun reroute() {
         val id = noteId ?: return
         startMs = resumeMs()

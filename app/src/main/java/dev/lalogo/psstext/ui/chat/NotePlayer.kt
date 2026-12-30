@@ -113,7 +113,7 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
     private var player: MediaPlayer? = null
     private var current: VoiceNote? = null
     private val focus = SpeechFocus(context) { pause() }
-    private val ear = EarSwitch(context) { reroute() }
+    private val ear = EarSwitch(context, onNear = { reroute() }, onAway = { pause() })
 
     /** True when [player] has the attributes of the earpiece (docs/PLAYER-FAILURES.md P40). */
     private var openedAtEar = false
@@ -224,7 +224,7 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
         ear.stop()
     }
 
-    /** P40: the note continues at the same position on the other speaker. */
+    /** P40: the note continues at the same position on the earpiece. */
     private fun reroute() {
         if (playing) current?.let(::playerFor)?.let(::start)
     }
