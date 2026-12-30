@@ -3,6 +3,7 @@ package dev.lalogo.psstext.ui.components
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
@@ -50,11 +51,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -77,14 +81,23 @@ import java.util.Locale
  * Collapsed Expressive search bar. The text lives in a TextFieldState; the screen owns the query String.
  * Only an outside change (a removed chip, a tag link) rewrites the field. A compare with the last emitted value,
  * not with the field text, keeps fast typing from losing letters while the screen state catches up.
+ * Back clears the search and the focus before it leaves the screen. [openedWith] is the query of a link (a tag): back
+ * returns to the screen of the link while the user does not touch the search.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PsstextSearchBar(query: String, onQueryChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+fun PsstextSearchBar(query: String, onQueryChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, openedWith: String? = null) {
     val field = rememberTextFieldState(query)
     val focus = LocalFocusManager.current
     val change by rememberUpdatedState(onQueryChange)
     var emitted by remember { mutableStateOf(query) }
+    var focused by remember { mutableStateOf(false) }
+    // With a hardware keyboard the system gives the cleared focus back to the field. There, focus alone must not hold back.
+    val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
+    BackHandler(enabled = (focused && touch) || (query.isNotEmpty() && query != openedWith)) {
+        field.clearText()
+        focus.clearFocus()
+    }
     LaunchedEffect(field) {
         snapshotFlow { field.text.toString() }.collect {
             emitted = it
@@ -103,7 +116,7 @@ fun PsstextSearchBar(query: String, onQueryChange: (String) -> Unit, placeholder
     // A plain text field. The M3 SearchBar expands to a full-screen state with no content here, and the keyboard did not open.
     TextField(
         state = field,
-        modifier = modifier.fillMaxWidth().testTag("search_field"),
+        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.testTag("search_field"),
         lineLimits = TextFieldLineLimits.SingleLine,
         placeholder = { Text(placeholder) },
         leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },

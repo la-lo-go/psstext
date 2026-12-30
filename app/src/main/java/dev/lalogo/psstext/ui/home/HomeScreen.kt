@@ -216,7 +216,7 @@ fun HomeScreen(initialQuery: String?, selectedChatId: Long?, hasSelection: Boole
     val transcribeLabel = stringResource(R.string.home_transcribe_file)
     var choosingSource by rememberSaveable { mutableStateOf(false) }
     Scaffold(
-        topBar = { if (chosen.isEmpty()) HomeTopBar(query, state.tokens, vm, onNavigate) else HomeSelectionBar(chosen, selection) },
+        topBar = { if (chosen.isEmpty()) HomeTopBar(query, initialQuery, state.tokens, vm, onNavigate) else HomeSelectionBar(chosen, selection) },
         snackbarHost = { PsstextSnackbarHost(snackbar) },
         floatingActionButton = {
             // A plain "+" imports audio files to transcribe.
@@ -331,10 +331,10 @@ private fun RenameDialog(title: String, onSave: (String) -> Unit, onDismiss: () 
 private val FAB_SPACE = 128.dp
 
 @Composable
-private fun HomeTopBar(query: String, tokens: List<QueryToken>, vm: HomeViewModel, onNavigate: (AppDestination) -> Unit) {
+private fun HomeTopBar(query: String, initialQuery: String?, tokens: List<QueryToken>, vm: HomeViewModel, onNavigate: (AppDestination) -> Unit) {
     Column(Modifier.fillMaxWidth().statusBarsPadding()) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            PsstextSearchBar(query, vm::setQuery, stringResource(R.string.search_hint), Modifier.weight(1f))
+            PsstextSearchBar(query, vm::setQuery, stringResource(R.string.search_hint), Modifier.weight(1f), openedWith = initialQuery)
             OverflowMenu(onNavigate)
         }
         FilterChips(query, tokens, vm::removeToken, vm::addFilter)
