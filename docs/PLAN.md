@@ -65,7 +65,7 @@ Sources: [Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), [Can
 | Model resolution | Section 6.4. |
 | Language | Global setting "Automatic" by default. A chat can lock a language. Section 6.5. |
 | Translation | ML Kit Translation, on the device. Only for chats where the user turns it on. Target: one global setting (default: phone language). Do not translate when the audio is in the target language. Show the translation. Show the original below it, folded. |
-| Notification | One notification for each note, silent, grouped by chat. It shows the full text (expandable) and the actions Copy and Share. On the lock screen it shows only "New transcription from <chat>". The user can mute notifications for each chat. |
+| Notification | One notification for each note, silent, grouped by chat. It shows the full text (expandable) and the actions Play, Copy and Share. On the lock screen it shows only "New transcription from <chat>". The user can mute notifications for each chat. |
 | Search | Twitter-like search. Section 8. |
 | Organize | Pin chats, favorite notes, archive chats, Trash with undo, user tags. No read/unread state. |
 | Categories | A user tag can be a category: the classifier adds it to notes that match. Preset: Sad. Each category has a description, examples, a sensitivity, and the actions "alert with sound" and "hide the text". Engine: multilingual-e5-small embeddings on every phone (downloadable pack, MIT). Gemini Nano checks unclear notes when the app is in the foreground, on phones with AICore. Failure list: `docs/CLASSIFY-FAILURES.md`. |
@@ -102,6 +102,7 @@ Sources: [Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), [Can
 | `POST_NOTIFICATIONS` | Show the transcription notification. |
 | `INTERNET`, `ACCESS_NETWORK_STATE` | Download models and translation languages only. |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `FOREGROUND_SERVICE_MEDIA_PROCESSING` | Long transcription and model downloads. |
+| `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK` | Play a voice note from its notification. |
 | `USE_BIOMETRIC` | App lock. |
 | SAF tree grant (not a manifest permission) | Read the WhatsApp voice notes folder. |
 
@@ -178,6 +179,7 @@ Load one engine at a time. Release the model before you load a different one. Ke
 - Group key: chat ID, so one contact is one group. One summary notification for each group: the chat title, the count, and one line for each note ("Sender: start of text"), at most 5.
 - Style: `BigTextStyle`. Setting "Notification text": the full text (default) or the start (100 characters, cut at a word). Translation first when present. Copy and Share always use the full text.
 - `VISIBILITY_PRIVATE` with a public version: "New transcription from <chat>". With the app lock on, no notification shows the transcript.
+- Action Play: a foreground service (`mediaPlayback`) plays the note with no screen. The action changes to Pause. See `docs/PLAYER-FAILURES.md` P20 to P32.
 - Action Copy: a broadcast receiver writes to the clipboard.
 - Action Share: `PendingIntent.getActivity` with a chooser intent. Do not start an activity from a receiver (Android 12 trampoline rule).
 - Tap: open the note in the app.

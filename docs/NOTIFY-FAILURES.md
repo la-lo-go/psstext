@@ -8,7 +8,7 @@ Scope: `notify/Notifier.kt`, `notify/CopyReceiver`, and the queue notification o
 | N2 | Channel "Transcriptions" disabled by the user. | Post nothing. |
 | N3 | Many notes at the same time. | One notification for each note, grouped by chat, one summary for each group. The channel is silent and `onlyAlertOnce` is set. |
 | N4 | Lock screen shows private text. | `VISIBILITY_PRIVATE` with a public version "New transcription from <chat>". |
-| N5 | App lock on. | The notification never shows the transcript. No Copy and no Share action (they would give the text without authentication). |
+| N5 | App lock on. | The notification never shows the transcript. No Play, no Copy and no Share action (they would give the note without authentication). |
 | N6 | Share action starts an activity from a receiver. | Android 12 blocks trampolines. Share is an activity `PendingIntent` with a chooser. |
 | N7 | Copy action receives a note that the user deleted. | Do nothing. |
 | N8 | Chat muted. | Post nothing for that chat. |

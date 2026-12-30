@@ -81,6 +81,7 @@ import dev.lalogo.psstext.ui.components.PlayToggle
 import dev.lalogo.psstext.ui.components.SeekSlider
 import dev.lalogo.psstext.data.db.VoiceNote
 import dev.lalogo.psstext.engine.TimedWord
+import dev.lalogo.psstext.playback.SpeechFocus
 import dev.lalogo.psstext.search.ParsedQuery
 import dev.lalogo.psstext.search.SearchEngine
 import dev.lalogo.psstext.ui.components.duration
@@ -109,6 +110,7 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
         private set
     var onSpeedChange: (Float) -> Unit = {}
     private var player: MediaPlayer? = null
+    private val focus = SpeechFocus(context) { pause() }
     private var seeking = false
 
     /** The position that the last seek gave, and the jump of the media clock after it (null until it is measured). */
@@ -164,6 +166,7 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
     }
 
     fun release() {
+        focus.abandon()
         player?.release()
         player = null
         noteId = null
@@ -191,6 +194,8 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
             seeking = true
             p.seekTo(if (positionMs >= p.duration - END_MS) 0L else positionMs, MediaPlayer.SEEK_CLOSEST)
         }
+        // P22: the user is on the screen, so a refused focus does not stop the playback.
+        focus.request()
         p.start()
         applySpeed(p)
         playing = true
@@ -199,6 +204,7 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
     private fun pause() {
         player?.pause()
         playing = false
+        focus.abandon()
     }
 
     private fun playerFor(note: VoiceNote): MediaPlayer? {
@@ -206,6 +212,7 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
         release()
         val p = MediaPlayer()
         val ok = runCatching {
+            p.setAudioAttributes(SpeechFocus.ATTRIBUTES)
             p.setDataSource(context, note.uri.toUri())
             p.prepare()
         }.isSuccess
@@ -215,6 +222,7 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
             return null
         }
         p.setOnCompletionListener {
+            focus.abandon()
             playing = false
             positionMs = 0
             seeking = true
