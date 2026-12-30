@@ -276,7 +276,7 @@ Filter chips and typed operators are the same data. A chip adds its operator to 
 | Chat | Notes, newest last, like a chat. Each note: time, duration, status, sender (groups), text, folded original (when translated), summary (long notes), player. Actions: copy, share, favorite, tags, edit, re-transcribe (model and language), move to another chat, delete. Banner on unconfirmed notes: "From <chat>?" with Confirm and Change. Chat settings sheet: automatic mode, mute, language lock, model lock, translation. |
 | Search | Results grouped by chat, hits highlighted, "Similar results" section. |
 | Models | Tag chips, model cards (tags, size, RAM, speed on this phone, license), download with progress, set default, delete. |
-| Settings | Expressive segmented groups. Default model, global language, translation target, battery mode, appearance (theme mode as a connected button group, dynamic colors, accent, palette style, pure black), Wi-Fi only downloads, app lock, export, backup, restore, licenses. |
+| Settings | Expressive segmented groups. Default model, global language, translation target, battery mode, appearance (theme mode as a connected button group, dynamic colors, accent, palette style, pure black), Wi-Fi only downloads, app lock, pause other audio, export, backup, restore, licenses. |
 | Statistics | Minutes transcribed, estimated time saved, notes per chat. |
 | Tags, Archive, Trash | Lists. Trash has restore and "Empty Trash" with confirmation. Each tag opens a category sheet: automatic detection, description, examples, sensitivity, alert, hide, and a test field. |
 
@@ -286,6 +286,7 @@ Design rules (from `C:\dev\PassAndroid\docs\research\material-3-expressive-2026.
 - Status uses text or an icon together with color.
 - Swipe actions also exist in a menu and as accessibility custom actions.
 - Use `NavigableListDetailPaneScaffold` for Home and Chat.
+- Phone at the ear: the note plays on the earpiece and the screen is off (`docs/PLAYER-FAILURES.md` P40 to P47). Setting "Pause other audio" (off by default): music pauses while a note plays.
 - Player: highlight the current word when `wordsJson` exists. A tap on a word moves playback to it. Without timestamps, show a plain seek bar.
 
 ## 11. Testing (E2E only)

@@ -81,6 +81,7 @@ import dev.lalogo.psstext.ui.components.PlayToggle
 import dev.lalogo.psstext.ui.components.SeekSlider
 import dev.lalogo.psstext.data.db.VoiceNote
 import dev.lalogo.psstext.engine.TimedWord
+import dev.lalogo.psstext.playback.EarSwitch
 import dev.lalogo.psstext.playback.SpeechFocus
 import dev.lalogo.psstext.search.ParsedQuery
 import dev.lalogo.psstext.search.SearchEngine
@@ -110,7 +111,15 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
         private set
     var onSpeedChange: (Float) -> Unit = {}
     private var player: MediaPlayer? = null
+    private var current: VoiceNote? = null
     private val focus = SpeechFocus(context) { pause() }
+    private val ear = EarSwitch(context) { reroute() }
+
+    /** True when [player] has the attributes of the earpiece (docs/PLAYER-FAILURES.md P40). */
+    private var openedAtEar = false
+
+    /** The setting "Pause other audio" (P21). */
+    var pauseOthers = false
     private var seeking = false
 
     /** The position that the last seek gave, and the jump of the media clock after it (null until it is measured). */
@@ -167,8 +176,14 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
 
     fun release() {
         focus.abandon()
+        ear.stop()
+        close()
+    }
+
+    private fun close() {
         player?.release()
         player = null
+        current = null
         noteId = null
         playing = false
         seeking = false
@@ -195,7 +210,8 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
             p.seekTo(if (positionMs >= p.duration - END_MS) 0L else positionMs, MediaPlayer.SEEK_CLOSEST)
         }
         // P22: the user is on the screen, so a refused focus does not stop the playback.
-        focus.request()
+        focus.request(pauseOthers)
+        ear.start()
         p.start()
         applySpeed(p)
         playing = true
@@ -205,24 +221,34 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
         player?.pause()
         playing = false
         focus.abandon()
+        ear.stop()
+    }
+
+    /** P40: the note continues at the same position on the other speaker. */
+    private fun reroute() {
+        if (playing) current?.let(::playerFor)?.let(::start)
     }
 
     private fun playerFor(note: VoiceNote): MediaPlayer? {
-        if (noteId == note.id) player?.let { return it }
-        release()
+        if (noteId == note.id && openedAtEar == ear.atEar) player?.let { return it }
+        val resumeMs = positionOf(note.id)
+        close()
+        openedAtEar = ear.atEar
         val p = MediaPlayer()
         val ok = runCatching {
-            p.setAudioAttributes(SpeechFocus.ATTRIBUTES)
+            p.setAudioAttributes(ear.attributes)
             p.setDataSource(context, note.uri.toUri())
             p.prepare()
         }.isSuccess
         if (!ok) {
             p.release()
+            release()
             onFail(note.id)
             return null
         }
         p.setOnCompletionListener {
             focus.abandon()
+            ear.stop()
             playing = false
             positionMs = 0
             seeking = true
@@ -235,7 +261,9 @@ class ChatPlayer(private val context: Context, private val onFail: (Long) -> Uni
             positionMs = seekedTo
         }
         player = p
+        current = note
         noteId = note.id
+        positionMs = resumeMs
         return p
     }
 
@@ -275,6 +303,7 @@ fun rememberChatPlayer(key: Any?, onFail: (Long) -> Unit): ChatPlayer {
     LaunchedEffect(player) {
         player.loadSpeed(settings.current().playbackSpeed)
         player.onSpeedChange = { scope.launch { settings.setPlaybackSpeed(it) } }
+        settings.settings.collect { player.pauseOthers = it.pauseOtherAudio }
     }
     DisposableEffect(player) { onDispose { player.release() } }
     LaunchedEffect(player, player.playing) { player.track() }

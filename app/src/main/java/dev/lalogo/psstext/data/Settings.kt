@@ -45,6 +45,8 @@ data class AppSettings(
     val appLock: Boolean = false,
     val notifyText: NotifyText = NotifyText.FULL,
     val playbackSpeed: Float = 1f,
+    /** A voice note pauses the audio of other apps (docs/PLAYER-FAILURES.md P21). */
+    val pauseOtherAudio: Boolean = false,
     val autoDeleteDays: Int = 0,
     val appearance: Appearance = Appearance(),
     val grants: Map<String, SourceGrant> = emptyMap(),
@@ -74,6 +76,7 @@ class SettingsRepository(private val context: Context) {
         val appLock = booleanPreferencesKey("app_lock")
         val notifyText = stringPreferencesKey("notify_text")
         val playbackSpeed = floatPreferencesKey("playback_speed")
+        val pauseOtherAudio = booleanPreferencesKey("pause_other_audio")
         val autoDeleteDays = intPreferencesKey("auto_delete_days")
         val theme = stringPreferencesKey("theme")
         val dynamicColor = booleanPreferencesKey("dynamic_color")
@@ -95,6 +98,7 @@ class SettingsRepository(private val context: Context) {
         presetsDone = p[Keys.presetsDone] ?: false,
         nanoCheck = p[Keys.nanoCheck] ?: true,
         nanoSummary = p[Keys.nanoSummary] ?: false,
+        pauseOtherAudio = p[Keys.pauseOtherAudio] ?: false,
     )
 
     private fun readBase(p: Preferences) = AppSettings(
@@ -132,6 +136,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAppLock(on: Boolean) = context.store.edit { it[Keys.appLock] = on }
     suspend fun setNotifyText(mode: NotifyText) = context.store.edit { it[Keys.notifyText] = mode.name }
     suspend fun setPlaybackSpeed(speed: Float) = context.store.edit { it[Keys.playbackSpeed] = speed }
+    suspend fun setPauseOtherAudio(on: Boolean) = context.store.edit { it[Keys.pauseOtherAudio] = on }
     suspend fun setAutoDeleteDays(days: Int) = context.store.edit { it[Keys.autoDeleteDays] = days }
     suspend fun setTheme(mode: ThemeMode) = context.store.edit { it[Keys.theme] = mode.name }
     suspend fun setDynamicColor(on: Boolean) = context.store.edit { it[Keys.dynamicColor] = on }

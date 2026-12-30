@@ -21,9 +21,9 @@ The transcription notification has the action Play. A foreground service of type
 
 | ID | Failure | Required behavior |
 |---|---|---|
-| P20 | A note plays from the notification and the user starts a note in the app, or the opposite. The two notes play at the same time. | Each player requests the audio focus. The player that loses it pauses. |
-| P21 | Music plays in an other app. | The focus request is transient: the music pauses and continues after the note. A short sound (duck) does not stop the note. |
-| P22 | A phone call has the audio, so the system refuses the focus. | The notification player does not start. The chat player starts, because the user is on the screen. |
+| P20 | A note plays from the notification and the user starts a note in the app, or the opposite. The two notes play at the same time. | Only one player can be active. A start of one pauses the other, with the setting of P21 on or off. |
+| P21 | Music plays in an other app. | Setting "Pause other audio", off by default. Off: the note plays over the music, and the start of other audio does not pause the note. On: a transient focus request pauses the music, which continues after the note. Other audio that starts pauses the note. A short sound (duck) does not. |
+| P22 | A phone call is active or starts. | The notification player does not start during a call. The chat player starts, because the user is on the screen. A call that starts pauses the two players: the audio mode shows it also with the setting of P21 off. |
 | P23 | The notification goes away between the tap and the start of the service. | The service calls `startForeground` with a placeholder, removes it, and stops. Without that call the system stops the app. |
 | P24 | App lock on, or a category hides the note. | The notification has no Play action. A notification from before the app lock still has it: the service reads the setting and does not play. |
 | P25 | WhatsApp deleted the file, or the folder grant ended. | Show "Audio no longer available". The action goes back to Play. |
@@ -34,3 +34,18 @@ The transcription notification has the action Play. A foreground service of type
 | P30 | The user taps Play on a second notification. | The first note pauses and its action goes back to Play. The second note plays. |
 | P31 | The screen goes off. | The player holds a partial wake lock while it plays. |
 | P32 | The user transcribes the note again while it plays. | Known limit: the new notification shows Play while the note plays. A tap starts the note again. |
+
+## Phone at the ear
+
+Scope: `playback/EarSwitch.kt`, for the chat player and the notification player.
+
+| ID | Failure | Required behavior |
+|---|---|---|
+| P40 | The user puts the phone to the ear while a note plays. The loudspeaker continues. | The note continues on the earpiece only, with the call volume. The player opens the note again with the voice usage, because `MediaPlayer` cannot change its attributes after `prepare`. Away from the ear, the note continues on the loudspeaker. |
+| P41 | The cheek touches the screen. | The screen is off while the phone is at the ear. |
+| P42 | Headphones are connected and something covers the sensor. | No change: the sound stays in the headphones and the screen stays on. |
+| P43 | The device has no earpiece or no proximity sensor (tablet). | No change of the speaker. |
+| P44 | The note ends or pauses at the ear. The screen comes on against the cheek. | The screen stays off until the phone moves away. |
+| P45 | The next note starts after a note that ended at the ear. | Each start listens to the sensor again and selects the speaker again. |
+| P46 | The sensor uses battery when no note plays. | Listen only while a note plays. |
+| P47 | The phone is in a pocket or face down while a note plays. | Known limit: the sensor cannot tell it from an ear, so the note goes to the earpiece. |

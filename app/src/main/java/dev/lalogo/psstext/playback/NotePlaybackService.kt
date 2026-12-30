@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 
 /**
- * Plays a voice note from its notification, with no screen (docs/PLAYER-FAILURES.md P20 to P31). The notification of the
+ * Plays a voice note from its notification, with no screen (docs/PLAYER-FAILURES.md P20 to P47). The notification of the
  * note is the foreground notification while the note plays. A pause ends the service: the Play action keeps the position.
  */
 class NotePlaybackService : Service() {
@@ -35,6 +35,7 @@ class NotePlaybackService : Service() {
     private val notifier: Notifier by inject()
     private val scope = MainScope()
     private val focus by lazy { SpeechFocus(this) { pause() } }
+    private val ear by lazy { EarSwitch(this) { reroute() } }
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = pause()
     }
@@ -79,7 +80,16 @@ class NotePlaybackService : Service() {
         }
         noteId = id
         startMs = fromMs
+        ear.start()
         loading = scope.launch { if (!load(id, fromMs)) finish(0) }
+    }
+
+    /** P40: the note continues on the other speaker, a short part before the change. */
+    private fun reroute() {
+        val id = noteId ?: return
+        startMs = resumeMs()
+        closePlayer()
+        loading = scope.launch { if (!load(id, startMs)) finish(0) }
     }
 
     /** False when the note cannot play: the app lock is on (P24), the file is gone (P25), or a phone call has the audio (P22). */
@@ -88,9 +98,10 @@ class NotePlaybackService : Service() {
         val note = db.notes().get(id)
         if (prefs.appLock || note == null) return false
         val p = MediaPlayer().also { player = it }
+        val attributes = ear.attributes
         val ok = withContext(Dispatchers.IO) {
             runCatching {
-                p.setAudioAttributes(SpeechFocus.ATTRIBUTES)
+                p.setAudioAttributes(attributes)
                 p.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
                 p.setDataSource(applicationContext, note.uri.toUri())
                 p.prepare()
@@ -101,7 +112,7 @@ class NotePlaybackService : Service() {
             return false
         }
         prepared = true
-        if (!focus.request()) return false
+        if (!focus.request(prefs.pauseOtherAudio)) return false
         p.setOnCompletionListener { finish(0) }
         p.setOnErrorListener { _, _, _ -> finish(0); true }
         if (fromMs > 0) p.seekTo(fromMs.toLong(), MediaPlayer.SEEK_CLOSEST)
@@ -124,13 +135,18 @@ class NotePlaybackService : Service() {
     private fun endPlayback(nextStartMs: Int) {
         val id = noteId ?: return
         noteId = null
+        closePlayer()
+        ear.stop()
+        focus.abandon()
+        stopForeground(STOP_FOREGROUND_DETACH)
+        notifier.playbackStopped(id, nextStartMs)
+    }
+
+    private fun closePlayer() {
         loading?.cancel()
         player?.release()
         player = null
         prepared = false
-        focus.abandon()
-        stopForeground(STOP_FOREGROUND_DETACH)
-        notifier.playbackStopped(id, nextStartMs)
     }
 
     companion object {
